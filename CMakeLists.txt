@@ -30,6 +30,14 @@ if(RCC_BUILD_TESTS)
     foreach(test_name IN LISTS RCC_TESTS)
         add_executable(${test_name} tests/${test_name}.cpp)
         target_link_libraries(${test_name} PRIVATE rcc_numeric)
+
+        # Las pruebas usan assert(): mantenerlas activas tambien en Release.
+        if(MSVC)
+            target_compile_options(${test_name} PRIVATE /UNDEBUG)
+        else()
+            target_compile_options(${test_name} PRIVATE -UNDEBUG)
+        endif()
+
         add_test(NAME ${test_name} COMMAND ${test_name})
     endforeach()
 endif()
