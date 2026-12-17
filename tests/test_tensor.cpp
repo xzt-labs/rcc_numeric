@@ -80,6 +80,31 @@ int main() {
     assert(source.at({1}) == 20);
     assert(source.at({2}) == 30);
 
+    // fill() debe respetar los strides de vistas no contiguas.
+    Tensor<float> fill_source(
+        {2, 3}, std::vector<float>{1, 2, 3, 4, 5, 6}
+    );
+    auto fill_transposed = fill_source.transpose();
+    assert(!fill_transposed.is_contiguous());
+    fill_transposed.fill(8.0f);
+    for (std::size_t row = 0; row < 2; ++row) {
+        for (std::size_t col = 0; col < 3; ++col) {
+            assert(fill_source.at({row, col}) == 8.0f);
+        }
+    }
+
+    Tensor<float> fill_step_source(
+        {6}, std::vector<float>{0, 1, 2, 3, 4, 5}
+    );
+    auto fill_step = fill_step_source.slice(0, 0, 6, 2);
+    fill_step.fill(9.0f);
+    assert(fill_step_source.at({0}) == 9.0f);
+    assert(fill_step_source.at({1}) == 1.0f);
+    assert(fill_step_source.at({2}) == 9.0f);
+    assert(fill_step_source.at({3}) == 3.0f);
+    assert(fill_step_source.at({4}) == 9.0f);
+    assert(fill_step_source.at({5}) == 5.0f);
+
     // Slices anidados: offsets, strides y memoria compartida.
     Tensor<float> nested_source(
         {6}, std::vector<float>{0, 1, 2, 3, 4, 5}
