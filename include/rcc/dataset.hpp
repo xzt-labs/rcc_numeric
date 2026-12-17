@@ -2,6 +2,7 @@
 #include "tensor.hpp"
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <numeric>
 #include <random>
 #include <stdexcept>
