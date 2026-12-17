@@ -9,3 +9,5 @@
 #include "training.hpp"
 #include "dataset.hpp"
 #include "serialization.hpp"
+
+#include "losses.hpp"

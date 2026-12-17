@@ -34,7 +34,7 @@ private:
  friend Variable add(const Variable&,const Variable&);friend Variable subtract(const Variable&,const Variable&);
  friend Variable multiply(const Variable&,const Variable&);friend Variable divide(const Variable&,const Variable&);
  friend Variable matmul(const Variable&,const Variable&);friend Variable linear(const Variable&,const Variable&,const Variable&);friend Variable relu(const Variable&);
- friend Variable sigmoid(const Variable&);friend Variable sum(const Variable&);friend Variable mean(const Variable&);
+ friend Variable sigmoid(const Variable&);friend Variable cross_entropy(const Variable&,const Variable&);friend Variable sum(const Variable&);friend Variable mean(const Variable&);
 };
 inline void check_shape(const Variable&a,const Variable&b){if(a.shape()!=b.shape())throw std::invalid_argument("Autograd requiere formas iguales");}
 inline Variable add(const Variable&a,const Variable&b){
@@ -88,6 +88,28 @@ inline Variable sigmoid(const Variable&a){
  Tensor<double>v(a.shape());for(std::size_t i=0;i<v.size();++i){auto q=unravel_index(i,v.shape());double z=a.data().at(q);v.at(q)=z>=0?1/(1+std::exp(-z)):std::exp(z)/(1+std::exp(z));}
  auto n=std::make_shared<Node>(std::move(v));bool req=a.req_;if(req)n->parents.push_back(a.node_);auto x=a.node_;
  n->backward_fn=[n,x,req]{if(!req)return;for(std::size_t i=0;i<n->grad.size();++i){auto q=unravel_index(i,n->grad.shape());double z=n->data.at(q);x->grad.at(q)+=n->grad.at(q)*z*(1-z);}};return Variable(n,req);
+}
+inline Variable cross_entropy(const Variable&logits,const Variable&targets){
+ if(logits.data().dimensions()!=2||targets.shape()!=logits.shape()||logits.shape()[0]==0||logits.shape()[1]==0)
+  throw std::invalid_argument("cross_entropy requiere logits y targets 2D compatibles no vacios");
+ const auto batch=logits.shape()[0],classes=logits.shape()[1];
+ Tensor<double>prob(logits.shape());double total=0.0;
+ for(std::size_t r=0;r<batch;++r){
+  double maximum=logits.data().at({r,0});for(std::size_t c=1;c<classes;++c)maximum=std::max(maximum,logits.data().at({r,c}));
+  double denominator=0.0;for(std::size_t c=0;c<classes;++c){prob.at({r,c})=std::exp(logits.data().at({r,c})-maximum);denominator+=prob.at({r,c});}
+  for(std::size_t c=0;c<classes;++c){prob.at({r,c})/=denominator;const double target=targets.data().at({r,c});if(target!=0.0)total-=target*std::log(std::max(prob.at({r,c}),1e-15));}
+ }
+ Tensor<double>scalar(std::vector<std::size_t>{});scalar.at({})=total/static_cast<double>(batch);
+ auto n=std::make_shared<Node>(std::move(scalar));bool lr=logits.req_,tr=targets.req_;if(lr)n->parents.push_back(logits.node_);if(tr)n->parents.push_back(targets.node_);
+ auto l=logits.node_,t=targets.node_;n->backward_fn=[n,l,t,prob,batch,classes,lr,tr]{
+  const double upstream=n->grad.at({})/static_cast<double>(batch);
+  for(std::size_t r=0;r<batch;++r)for(std::size_t c=0;c<classes;++c){
+   const double target=t->data.at({r,c}),p=prob.at({r,c});
+   if(lr)l->grad.at({r,c})+=upstream*(p-target);
+   if(tr)t->grad.at({r,c})-=upstream*std::log(std::max(p,1e-15));
+  }
+ };
+ return Variable(n,lr||tr);
 }
 inline Variable sum(const Variable&a){
  Tensor<double>v(std::vector<std::size_t>{});double s=0;for(std::size_t i=0;i<a.data().size();++i)s+=a.data().at(unravel_index(i,a.shape()));v.at({})=s;

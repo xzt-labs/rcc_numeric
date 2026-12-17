@@ -49,6 +49,7 @@ if(RCC_BUILD_TESTS)
         test_layers_training
         test_serialization
         test_dataset
+        test_losses
     )
 
     foreach(test_name IN LISTS RCC_TESTS)
