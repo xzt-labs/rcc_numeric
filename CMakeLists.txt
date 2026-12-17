@@ -47,6 +47,8 @@ if(RCC_BUILD_TESTS)
         test_autograd
         test_optim
         test_layers_training
+        test_serialization
+        test_dataset
     )
 
     foreach(test_name IN LISTS RCC_TESTS)
