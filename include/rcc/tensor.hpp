@@ -31,11 +31,14 @@ std::string dtype_name() {
 inline std::size_t checked_product(
     const std::vector<std::size_t>& shape
 ) {
+    // Cualquier dimension cero hace que el tensor tenga cero
+    // elementos, sin importar el tamaño de las otras dimensiones.
+    if (std::find(shape.begin(), shape.end(), 0) != shape.end())
+        return 0;
+
     std::size_t result = 1;
 
     for (const auto dim : shape) {
-        if (dim == 0) return 0;
-
         if (result > std::numeric_limits<std::size_t>::max() / dim)
             throw std::overflow_error("Dimensiones demasiado grandes");
 
