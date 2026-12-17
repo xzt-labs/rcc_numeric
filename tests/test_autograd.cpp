@@ -1,0 +1,4 @@
+#include "rcc/autograd.hpp"
+#include <cassert>
+#include <cmath>
+int main(){using rcc::autodiff::Variable;Variable x(rcc::Tensor<double>({2},{2,3})),y(rcc::Tensor<double>({2},{4,5}),false);rcc::autodiff::sum(rcc::autodiff::multiply(x,y)).backward();assert(x.grad().at({0})==4&&x.grad().at({1})==5);Variable a(rcc::Tensor<double>({2,2},{1,2,3,4})),b(rcc::Tensor<double>({2,1},{2,3}));rcc::autodiff::sum(rcc::autodiff::matmul(a,b)).backward();assert(a.grad().at({0,0})==2&&a.grad().at({1,1})==3&&b.grad().at({0,0})==4&&b.grad().at({1,0})==6);Variable z(rcc::Tensor<double>({2},{-1,2}));rcc::autodiff::sum(rcc::autodiff::relu(z)).backward();assert(z.grad().at({0})==0&&z.grad().at({1})==1);Variable q(rcc::Tensor<double>({2},{1,3}));rcc::autodiff::mean(q).backward();assert(std::abs(q.grad().at({0})-.5)<1e-12);}

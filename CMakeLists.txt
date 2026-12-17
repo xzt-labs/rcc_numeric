@@ -44,6 +44,8 @@ if(RCC_BUILD_TESTS)
         test_integer_overflow
         test_linalg
         test_nn
+        test_autograd
+        test_optim
     )
 
     foreach(test_name IN LISTS RCC_TESTS)
