@@ -73,7 +73,8 @@ int main() {
     Tensor<float> huge_empty({huge, huge, 0});
     assert(huge_empty.size() == 0);
     assert(huge_empty.nbytes() == 0);
-\n    Tensor<float> normal({2, 3});
+
+    Tensor<float> normal({2, 3});
     assert(normal.strides() == std::vector<std::ptrdiff_t>({12, 4}));
 
     // 8. fill() sobre una vista vacia al final del almacenamiento.
