@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(rcc_numeric
+    VERSION 0.1.0
+    DESCRIPTION "Small C++ tensor and numerical operations library"
+    LANGUAGES CXX
+)
+
+add_library(rcc_numeric INTERFACE)
+target_include_directories(rcc_numeric
+    INTERFACE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_compile_features(rcc_numeric INTERFACE cxx_std_17)
+
+option(RCC_BUILD_TESTS "Build RCC numeric tests" ON)
+
+if(RCC_BUILD_TESTS)
+    enable_testing()
+
+    set(RCC_TESTS
+        test_tensor
+        test_operations
+        test_dtype_promotion
+        test_scalar_promotion
+        test_shape_manipulation
+        test_integer_overflow
+    )
+
+    foreach(test_name IN LISTS RCC_TESTS)
+        add_executable(${test_name} tests/${test_name}.cpp)
+        target_link_libraries(${test_name} PRIVATE rcc_numeric)
+        add_test(NAME ${test_name} COMMAND ${test_name})
+    endforeach()
+endif()
