@@ -74,8 +74,8 @@ inline Variable linear(const Variable&input,const Variable&weight,const Variable
  n->backward_fn=[n,x,w,b,ir,wr,br]{
   for(std::size_t i=0;i<x->data.shape()[0];++i)for(std::size_t k=0;k<x->data.shape()[1];++k)for(std::size_t j=0;j<w->data.shape()[1];++j){
    double g=n->grad.at({i,j});if(ir)x->grad.at({i,k})+=g*w->data.at({k,j});if(wr)w->grad.at({k,j})+=x->data.at({i,k})*g;
-   if(br)b->grad.at({j})+=g;
   }
+  if(br)for(std::size_t i=0;i<x->data.shape()[0];++i)for(std::size_t j=0;j<w->data.shape()[1];++j)b->grad.at({j})+=n->grad.at({i,j});
  };
  return Variable(n,ir||wr||br);
 }
