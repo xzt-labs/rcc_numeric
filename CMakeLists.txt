@@ -14,6 +14,23 @@ target_include_directories(rcc_numeric
 target_compile_features(rcc_numeric INTERFACE cxx_std_17)
 
 option(RCC_BUILD_TESTS "Build RCC numeric tests" ON)
+option(RCC_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
+if(RCC_ENABLE_SANITIZERS)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(rcc_numeric INTERFACE
+            -fsanitize=address,undefined
+            -fno-omit-frame-pointer
+        )
+        target_link_options(rcc_numeric INTERFACE
+            -fsanitize=address,undefined
+        )
+    else()
+        message(FATAL_ERROR
+            "RCC_ENABLE_SANITIZERS requiere GCC o Clang"
+        )
+    endif()
+endif()
 
 if(RCC_BUILD_TESTS)
     enable_testing()
