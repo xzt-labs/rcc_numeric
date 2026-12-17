@@ -33,7 +33,7 @@ private:
  static void visit(const std::shared_ptr<Node>&n,std::unordered_set<Node*>&s,std::vector<std::shared_ptr<Node>>&o){if(!s.insert(n.get()).second)return;for(auto&p:n->parents)visit(p,s,o);o.push_back(n);}
  friend Variable add(const Variable&,const Variable&);friend Variable subtract(const Variable&,const Variable&);
  friend Variable multiply(const Variable&,const Variable&);friend Variable divide(const Variable&,const Variable&);
- friend Variable matmul(const Variable&,const Variable&);friend Variable relu(const Variable&);
+ friend Variable matmul(const Variable&,const Variable&);friend Variable linear(const Variable&,const Variable&,const Variable&);friend Variable relu(const Variable&);
  friend Variable sigmoid(const Variable&);friend Variable sum(const Variable&);friend Variable mean(const Variable&);
 };
 inline void check_shape(const Variable&a,const Variable&b){if(a.shape()!=b.shape())throw std::invalid_argument("Autograd requiere formas iguales");}
@@ -61,6 +61,23 @@ inline Variable matmul(const Variable&a,const Variable&b){
  if(a.data().dimensions()!=2||b.data().dimensions()!=2||a.shape()[1]!=b.shape()[0])throw std::invalid_argument("matmul requiere matrices compatibles");
  auto n=std::make_shared<Node>(rcc::matmul(a.data(),b.data()));bool ar=a.req_,br=b.req_;if(ar)n->parents.push_back(a.node_);if(br)n->parents.push_back(b.node_);auto x=a.node_,y=b.node_;
  n->backward_fn=[n,x,y,ar,br]{for(std::size_t i=0;i<x->data.shape()[0];++i)for(std::size_t k=0;k<x->data.shape()[1];++k)for(std::size_t j=0;j<y->data.shape()[1];++j){double g=n->grad.at({i,j});if(ar)x->grad.at({i,k})+=g*y->data.at({k,j});if(br)y->grad.at({k,j})+=x->data.at({i,k})*g;}};return Variable(n,ar||br);
+}
+inline Variable linear(const Variable&input,const Variable&weight,const Variable&bias){
+ if(input.data().dimensions()!=2||weight.data().dimensions()!=2||bias.data().dimensions()!=1||
+    input.shape()[1]!=weight.shape()[0]||bias.shape()[0]!=weight.shape()[1])
+  throw std::invalid_argument("linear requiere entrada [batch,in], peso [in,out] y bias [out]");
+ auto value=rcc::matmul(input.data(),weight.data());
+ for(std::size_t i=0;i<value.shape()[0];++i)for(std::size_t j=0;j<value.shape()[1];++j)value.at({i,j})+=bias.data().at({j});
+ auto n=std::make_shared<Node>(std::move(value));bool ir=input.req_,wr=weight.req_,br=bias.req_;
+ if(ir)n->parents.push_back(input.node_);if(wr)n->parents.push_back(weight.node_);if(br)n->parents.push_back(bias.node_);
+ auto x=input.node_,w=weight.node_,b=bias.node_;
+ n->backward_fn=[n,x,w,b,ir,wr,br]{
+  for(std::size_t i=0;i<x->data.shape()[0];++i)for(std::size_t k=0;k<x->data.shape()[1];++k)for(std::size_t j=0;j<w->data.shape()[1];++j){
+   double g=n->grad.at({i,j});if(ir)x->grad.at({i,k})+=g*w->data.at({k,j});if(wr)w->grad.at({k,j})+=x->data.at({i,k})*g;
+   if(br)b->grad.at({j})+=g;
+  }
+ };
+ return Variable(n,ir||wr||br);
 }
 inline Variable relu(const Variable&a){
  Tensor<double>v(a.shape());for(std::size_t i=0;i<v.size();++i){auto q=unravel_index(i,v.shape());v.at(q)=std::max(0.0,a.data().at(q));}
