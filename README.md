@@ -42,6 +42,7 @@ El encabezado agregado `#include "rcc/rcc.hpp"` reúne los módulos actuales.
 - **Operaciones:** suma, resta, multiplicación, división, funciones elementales y promoción de tipos.
 - **Álgebra lineal inicial:** producto matricial 2D, producto punto, suma y media global, reducción por eje.
 - **Neural network inicial:** ReLU, sigmoid, tanh, softmax por filas y MSE.
+- **Funciones de pérdida autodiferenciables:** MSE y entropía cruzada multiclase estable sobre logits.
 - **Autograd inicial:** grafo de diferenciación inversa para operaciones elementales, ReLU, sigmoid, suma/media, producto matricial y capa lineal con bias.
 - **Capas:** capa densa `nn::Linear` con inicialización reproducible.
 - **Optimizadores:** SGD y Adam.
