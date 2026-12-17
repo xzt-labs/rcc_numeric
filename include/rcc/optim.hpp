@@ -10,7 +10,7 @@ public:explicit SGD(double lr,double decay=0):lr_(lr),decay_(decay){if(!(lr>0)||
 private:double lr_,decay_;
 };
 class Adam {
- struct State { Tensor<double> first,second; std::size_t step=0; };
+ struct State { Tensor<double> first,second; std::size_t step=0; State():first(std::vector<std::size_t>{}),second(std::vector<std::size_t>{}){} };
 public:
  explicit Adam(double lr=.001,double b1=.9,double b2=.999,double eps=1e-8)
  :lr_(lr),b1_(b1),b2_(b2),eps_(eps){
