@@ -62,6 +62,9 @@ int main() {
 }
 ```
 
+- **Datos:** `Dataset` con batching, barajado reproducible y descarte opcional del último lote.
+- **Persistencia inicial:** serialización binaria versionada de tensores RCCN con límite configurable de elementos al cargar.
+
 ## Límites conocidos de esta etapa
 
 - Autograd trabaja únicamente con `double`; las operaciones autodiferenciables elementales requieren formas iguales (sin broadcasting).
@@ -69,7 +72,8 @@ int main() {
 - Softmax actual requiere matrices 2D y normaliza por fila.
 - La capa Linear admite entradas 2D [batch, in], pesos [in, out] y bias [out].
 - El entrenamiento actual es un paso básico; todavía no hay gestor de épocas, datasets, batching, métricas ni checkpoints.
-- No hay todavía GPU, kernels paralelos, serialización de modelos, tokenizadores, ejecución de Transformers/LLM ni carga de formatos externos.
+- La serialización actual guarda tensores individuales; todavía no hay checkpoints completos de modelos, tokenizadores, ejecución de Transformers/LLM ni carga de formatos externos.
+- El formato binario inicial usa representación nativa de tipos y endianess; no es todavía un formato portable entre arquitecturas.
 - No hay strides negativos ni slicing inverso; reshape requiere contigüidad.
 - No hay garantías de ABI/API estable.
 
