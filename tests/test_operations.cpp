@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 int main() {
@@ -74,6 +75,26 @@ int main() {
     assert(empty_result.size() == 0);
     assert(empty_result.shape() ==
            std::vector<std::size_t>({2, 0, 3}));
+
+    // Floating-point exceptional values follow IEEE 754 semantics.
+    const float infinity = std::numeric_limits<float>::infinity();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    auto zero_division = divide(Tensor<float>({2}, {1.0f, -1.0f}), 0.0f);
+    assert(std::isinf(zero_division.at({0})) &&
+           zero_division.at({0}) > 0.0f);
+    assert(std::isinf(zero_division.at({1})) &&
+           zero_division.at({1}) < 0.0f);
+
+    auto invalid_sqrt = sqrt(Tensor<float>({1}, {-1.0f}));
+    assert(std::isnan(invalid_sqrt.at({0})));
+    auto zero_log = log(Tensor<float>({1}, {0.0f}));
+    assert(std::isinf(zero_log.at({0})) && zero_log.at({0}) < 0.0f);
+    auto negative_log = log(Tensor<float>({1}, {-1.0f}));
+    assert(std::isnan(negative_log.at({0})));
+
+    auto nan_addition = add(Tensor<float>({2}, {nan, 1.0f}), 1.0f);
+    assert(std::isnan(nan_addition.at({0})));
+    assert(nan_addition.at({1}) == 2.0f);
 
     std::cout << "BROADCASTING: OK\n";
     std::cout << "OPERACIONES BINARIAS: OK\n";

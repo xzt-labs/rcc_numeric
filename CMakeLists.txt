@@ -1,68 +1,103 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(rcc_numeric
-    VERSION 0.1.0
-    DESCRIPTION "Small C++ tensor and numerical operations library"
-    LANGUAGES CXX
-)
+project(RCCNumeric VERSION 0.2.0 LANGUAGES CXX)
+
+option(RCC_BUILD_TESTS "Build RCC test suites" ON)
+option(RCC_BUILD_BENCHMARKS "Build RCC microbenchmarks" OFF)
+option(RCC_ENABLE_SANITIZERS "Enable AddressSanitizer and UBSan on tests" OFF)
+option(RCC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 add_library(rcc_numeric INTERFACE)
+add_library(rcc::numeric ALIAS rcc_numeric)
+set_target_properties(rcc_numeric PROPERTIES EXPORT_NAME numeric)
+
 target_include_directories(rcc_numeric
     INTERFACE
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
 )
 target_compile_features(rcc_numeric INTERFACE cxx_std_17)
-
-option(RCC_BUILD_TESTS "Build RCC numeric tests" ON)
-option(RCC_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
-
-if(RCC_ENABLE_SANITIZERS)
-    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(rcc_numeric INTERFACE
-            -fsanitize=address,undefined
-            -fno-omit-frame-pointer
-        )
-        target_link_options(rcc_numeric INTERFACE
-            -fsanitize=address,undefined
-        )
-    else()
-        message(FATAL_ERROR
-            "RCC_ENABLE_SANITIZERS requiere GCC o Clang"
-        )
-    endif()
-endif()
 
 if(RCC_BUILD_TESTS)
     enable_testing()
 
-    set(RCC_TESTS
-        test_tensor
-        test_operations
-        test_dtype_promotion
-        test_scalar_promotion
-        test_shape_manipulation
-        test_integer_overflow
-        test_linalg
-        test_nn
-        test_autograd
-        test_optim
-        test_layers_training
-        test_serialization
-        test_dataset
-        test_losses
+    set(RCC_TEST_SUITES
+        tensor
+        operations
+        integer_overflow
+        integer_reductions
+        core_boundaries
+        dtype_conversion
+        dtype_promotion
+        scalar_promotion
+        shape_manipulation
+        axis_manipulation
+        linalg
+        nn
+        autograd
+        optim
+        losses
+        checkpoint
+        training
+        modules
+        runtime
+        data
+        sampling
     )
 
-    foreach(test_name IN LISTS RCC_TESTS)
-        add_executable(${test_name} tests/${test_name}.cpp)
-        target_link_libraries(${test_name} PRIVATE rcc_numeric)
-
-        # Las pruebas usan assert(): mantenerlas activas tambien en Release.
-        if(MSVC)
-            target_compile_options(${test_name} PRIVATE /UNDEBUG)
-        else()
-            target_compile_options(${test_name} PRIVATE -UNDEBUG)
+    foreach(suite IN LISTS RCC_TEST_SUITES)
+        add_executable(test_${suite} tests/test_${suite}.cpp)
+        target_link_libraries(test_${suite} PRIVATE rcc::numeric)
+        target_compile_options(test_${suite} PRIVATE
+            -Wall -Wextra -Wpedantic -UNDEBUG
+        )
+        if(RCC_WARNINGS_AS_ERRORS)
+            target_compile_options(test_${suite} PRIVATE -Werror)
         endif()
-
-        add_test(NAME ${test_name} COMMAND ${test_name})
+        if(RCC_ENABLE_SANITIZERS)
+            target_compile_options(test_${suite} PRIVATE
+                -fsanitize=address,undefined -fno-omit-frame-pointer -g
+            )
+            target_link_options(test_${suite} PRIVATE
+                -fsanitize=address,undefined
+            )
+        endif()
+        add_test(NAME ${suite} COMMAND test_${suite})
     endforeach()
 endif()
+
+if(RCC_BUILD_BENCHMARKS)
+    add_executable(benchmark_matmul benchmarks/benchmark_matmul.cpp)
+    target_link_libraries(benchmark_matmul PRIVATE rcc::numeric)
+    target_compile_options(benchmark_matmul PRIVATE -O3 -Wall -Wextra -Wpedantic)
+endif()
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+set(RCC_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/rcc_numeric")
+
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/rcc_numericConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/rcc_numericConfig.cmake"
+    INSTALL_DESTINATION "${RCC_INSTALL_CMAKEDIR}"
+)
+
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/rcc_numericConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}"
+    COMPATIBILITY SameMajorVersion
+)
+
+install(TARGETS rcc_numeric EXPORT rcc_numericTargets)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(EXPORT rcc_numericTargets
+    FILE rcc_numericTargets.cmake
+    NAMESPACE rcc::
+    DESTINATION "${RCC_INSTALL_CMAKEDIR}"
+)
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/rcc_numericConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/rcc_numericConfigVersion.cmake"
+    DESTINATION "${RCC_INSTALL_CMAKEDIR}"
+)

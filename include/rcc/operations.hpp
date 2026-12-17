@@ -21,7 +21,7 @@ struct promote_dtype;
 
 template<typename A, typename B>
 struct promote_dtype<A, B, std::enable_if_t<
-    std::is_arithmetic_v<A> && std::is_arithmetic_v<B>
+    is_supported_dtype_v<A> && is_supported_dtype_v<B>
 >> {
     using type = std::conditional_t<
         std::is_floating_point_v<A> && std::is_floating_point_v<B>,
@@ -47,7 +47,10 @@ struct scalar_promote_dtype {};
 template<typename T, typename S>
 struct scalar_promote_dtype<
     T, S,
-    std::enable_if_t<std::is_arithmetic_v<T> && std::is_arithmetic_v<S>>
+    std::enable_if_t<
+        is_supported_dtype_v<T> &&
+        is_supported_dtype_v<std::remove_cv_t<S>>
+    >
 > {
     using type = std::conditional_t<
         std::is_floating_point_v<T>,
@@ -119,6 +122,8 @@ inline std::vector<std::size_t> unravel_index(
     std::size_t flat,
     const std::vector<std::size_t>& shape
 ) {
+    if (flat >= checked_product(shape))
+        throw std::out_of_range("Indice lineal fuera de rango");
     std::vector<std::size_t> indices(shape.size(), 0);
 
     for (std::size_t i = shape.size(); i > 0; --i) {
@@ -138,95 +143,69 @@ inline std::vector<std::size_t> broadcast_index(
     const std::vector<std::size_t>& output_index,
     const std::vector<std::size_t>& input_shape
 ) {
+    if (output_index.size() < input_shape.size())
+        throw std::invalid_argument(
+            "El indice de salida tiene menos dimensiones que la entrada"
+        );
     const std::size_t offset =
         output_index.size() - input_shape.size();
-
     std::vector<std::size_t> result(input_shape.size());
-
     for (std::size_t i = 0; i < input_shape.size(); ++i) {
-        result[i] = input_shape[i] == 1
-            ? 0
-            : output_index[offset + i];
+        if (input_shape[i] == 1) result[i] = 0;
+        else {
+            if (output_index[offset + i] >= input_shape[i])
+                throw std::out_of_range(
+                    "Indice incompatible con la forma de broadcasting"
+                );
+            result[i] = output_index[offset + i];
+        }
     }
-
     return result;
 }
 
+// Integer arithmetic is checked before evaluating the operation.
+// Floating-point arithmetic intentionally retains IEEE 754 behavior.
 template<typename T>
-T checked_add(T a, T b) {
-    static_assert(std::is_integral_v<T>);
-    const T max = std::numeric_limits<T>::max();
-
-    if constexpr (std::is_unsigned_v<T>) {
-        if (b > max - a)
-            throw std::overflow_error("Desbordamiento en suma entera");
-    } else {
-        const T min = std::numeric_limits<T>::min();
-        if ((b > 0 && a > max - b) ||
-            (b < 0 && a < min - b))
+T checked_add_value(T a, T b) {
+    if constexpr (std::is_integral_v<T>) {
+        const T maximum = std::numeric_limits<T>::max();
+        const T minimum = std::numeric_limits<T>::min();
+        if ((b > 0 && a > maximum - b) ||
+            (b < 0 && a < minimum - b))
             throw std::overflow_error("Desbordamiento en suma entera");
     }
-
     return static_cast<T>(a + b);
 }
 
 template<typename T>
-T checked_subtract(T a, T b) {
-    static_assert(std::is_integral_v<T>);
-
-    if constexpr (std::is_unsigned_v<T>) {
-        if (a < b)
-            throw std::overflow_error("Desbordamiento en resta entera");
-    } else {
-        const T max = std::numeric_limits<T>::max();
-        const T min = std::numeric_limits<T>::min();
-        if ((b < 0 && a > max + b) ||
-            (b > 0 && a < min + b))
+T checked_subtract_value(T a, T b) {
+    if constexpr (std::is_integral_v<T>) {
+        const T maximum = std::numeric_limits<T>::max();
+        const T minimum = std::numeric_limits<T>::min();
+        if ((b < 0 && a > maximum + b) ||
+            (b > 0 && a < minimum + b))
             throw std::overflow_error("Desbordamiento en resta entera");
     }
-
     return static_cast<T>(a - b);
 }
 
 template<typename T>
-T checked_multiply(T a, T b) {
-    static_assert(std::is_integral_v<T>);
-    const T max = std::numeric_limits<T>::max();
-
-    if constexpr (std::is_unsigned_v<T>) {
-        if (a != 0 && b > max / a)
-            throw std::overflow_error("Desbordamiento en multiplicacion entera");
-    } else {
-        const T min = std::numeric_limits<T>::min();
-
-        if (a > 0) {
-            if ((b > 0 && a > max / b) ||
-                (b < 0 && b < min / a))
-                throw std::overflow_error("Desbordamiento en multiplicacion entera");
-        } else if (a < 0) {
-            if ((b > 0 && a < min / b) ||
-                (b < 0 && a < max / b))
+T checked_multiply_value(T a, T b) {
+    if constexpr (std::is_integral_v<T>) {
+        const T maximum = std::numeric_limits<T>::max();
+        const T minimum = std::numeric_limits<T>::min();
+        if (a != 0 && b != 0) {
+            bool overflow = false;
+            if (a > 0) {
+                overflow = b > 0 ? a > maximum / b : b < minimum / a;
+            } else {
+                overflow = b > 0 ? a < minimum / b : a < maximum / b;
+            }
+            if (overflow)
                 throw std::overflow_error("Desbordamiento en multiplicacion entera");
         }
     }
-
     return static_cast<T>(a * b);
-}
-
-template<typename Out, typename Op>
-Out checked_operation(Out a, Out b, Op operation) {
-    if constexpr (std::is_integral_v<Out> &&
-                  std::is_same_v<Op, std::plus<void>>) {
-        return checked_add(a, b);
-    } else if constexpr (std::is_integral_v<Out> &&
-                         std::is_same_v<Op, std::minus<void>>) {
-        return checked_subtract(a, b);
-    } else if constexpr (std::is_integral_v<Out> &&
-                         std::is_same_v<Op, std::multiplies<void>>) {
-        return checked_multiply(a, b);
-    } else {
-        return operation(a, b);
-    }
 }
 
 template<typename Out, typename A, typename B, typename Op>
@@ -250,7 +229,7 @@ Tensor<Out> binary_op_as(
         const Out av = static_cast<Out>(a.at(index_a));
         const Out bv = static_cast<Out>(b.at(index_b));
 
-        result.at(out_index) = checked_operation<Out>(av, bv, operation);
+        result.at(out_index) = operation(av, bv);
     }
 
     return result;
@@ -268,17 +247,17 @@ auto binary_op(
 
 template<typename A, typename B>
 auto add(const Tensor<A>& a, const Tensor<B>& b) {
-    return binary_op(a, b, std::plus<>{});
+    return binary_op(a, b, [](auto x, auto y) { return checked_add_value(x, y); });
 }
 
 template<typename A, typename B>
 auto subtract(const Tensor<A>& a, const Tensor<B>& b) {
-    return binary_op(a, b, std::minus<>{});
+    return binary_op(a, b, [](auto x, auto y) { return checked_subtract_value(x, y); });
 }
 
 template<typename A, typename B>
 auto multiply(const Tensor<A>& a, const Tensor<B>& b) {
-    return binary_op(a, b, std::multiplies<>{});
+    return binary_op(a, b, [](auto x, auto y) { return checked_multiply_value(x, y); });
 }
 
 template<typename A, typename B>
@@ -301,7 +280,7 @@ Tensor<Out> scalar_op_as(
         const auto index = unravel_index(i, tensor.shape());
         const Out value = static_cast<Out>(tensor.at(index));
 
-        result.at(index) = checked_operation<Out>(value, converted_scalar, operation);
+        result.at(index) = operation(value, converted_scalar);
     }
 
     return result;
@@ -319,28 +298,28 @@ auto scalar_op(
 
 template<typename T, typename S>
 auto add(const Tensor<T>& a, S scalar)
-    -> std::enable_if_t<std::is_arithmetic_v<S>,
+    -> std::enable_if_t<is_supported_dtype_v<std::remove_cv_t<S>>,
         Tensor<scalar_promote_dtype_t<T, S>>> {
-    return scalar_op(a, scalar, std::plus<>{});
+    return scalar_op(a, scalar, [](auto x, auto y) { return checked_add_value(x, y); });
 }
 
 template<typename T, typename S>
 auto subtract(const Tensor<T>& a, S scalar)
-    -> std::enable_if_t<std::is_arithmetic_v<S>,
+    -> std::enable_if_t<is_supported_dtype_v<std::remove_cv_t<S>>,
         Tensor<scalar_promote_dtype_t<T, S>>> {
-    return scalar_op(a, scalar, std::minus<>{});
+    return scalar_op(a, scalar, [](auto x, auto y) { return checked_subtract_value(x, y); });
 }
 
 template<typename T, typename S>
 auto multiply(const Tensor<T>& a, S scalar)
-    -> std::enable_if_t<std::is_arithmetic_v<S>,
+    -> std::enable_if_t<is_supported_dtype_v<std::remove_cv_t<S>>,
         Tensor<scalar_promote_dtype_t<T, S>>> {
-    return scalar_op(a, scalar, std::multiplies<>{});
+    return scalar_op(a, scalar, [](auto x, auto y) { return checked_multiply_value(x, y); });
 }
 
 template<typename T, typename S>
 auto divide(const Tensor<T>& a, S scalar)
-    -> std::enable_if_t<std::is_arithmetic_v<S>,
+    -> std::enable_if_t<is_supported_dtype_v<std::remove_cv_t<S>>,
         Tensor<scalar_division_dtype_t<T, S>>> {
     using Out = scalar_division_dtype_t<T, S>;
     return scalar_op_as<Out>(a, scalar, std::divides<>{});

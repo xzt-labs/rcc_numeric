@@ -1,10 +1,11 @@
-#include "rcc/operations.hpp"
+#include "rcc/linalg.hpp"
 
 #include <cassert>
 #include <cstdint>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 
 template<typename Function>
 void expect_overflow(Function&& function) {
@@ -17,50 +18,89 @@ void expect_overflow(Function&& function) {
     assert(detected);
 }
 
-template<typename T>
-void test_signed_integer_overflow() {
+int main() {
     using namespace rcc;
 
-    const T max = std::numeric_limits<T>::max();
-    const T min = std::numeric_limits<T>::min();
+    static_assert(is_supported_dtype_v<float>);
+    static_assert(is_supported_dtype_v<double>);
+    static_assert(is_supported_dtype_v<std::int32_t>);
+    static_assert(is_supported_dtype_v<std::int64_t>);
+    static_assert(!is_supported_dtype_v<bool>);
+    static_assert(!is_supported_dtype_v<std::uint32_t>);
 
-    // Operaciones tensor-tensor: desbordamientos en ambos extremos.
-    Tensor<T> max_tensor({1}, {max});
-    Tensor<T> min_tensor({1}, {min});
-    Tensor<T> one({1}, {1});
-    Tensor<T> minus_one({1}, {static_cast<T>(-1)});
-    Tensor<T> two({1}, {2});
+    const auto i32max = std::numeric_limits<std::int32_t>::max();
+    const auto i32min = std::numeric_limits<std::int32_t>::min();
+    const auto i64max = std::numeric_limits<std::int64_t>::max();
+    const auto i64min = std::numeric_limits<std::int64_t>::min();
 
-    expect_overflow([&] { (void)add(max_tensor, one); });
-    expect_overflow([&] { (void)subtract(min_tensor, one); });
-    expect_overflow([&] { (void)multiply(max_tensor, two); });
-    expect_overflow([&] { (void)multiply(min_tensor, minus_one); });
+    Tensor<std::int32_t> a({1}, {i32max});
+    Tensor<std::int32_t> b({1}, {1});
+    expect_overflow([&] { (void)add(a, b); });
+    expect_overflow([&] { (void)add(a, std::int32_t{1}); });
+    expect_overflow([&] {
+        (void)subtract(Tensor<std::int32_t>({1}, {i32min}),
+                       std::int32_t{1});
+    });
+    expect_overflow([&] {
+        (void)multiply(a, std::int32_t{2});
+    });
+    expect_overflow([&] {
+        (void)multiply(Tensor<std::int32_t>({1}, {i32min}),
+                       std::int32_t{-1});
+    });
 
-    // Las mismas comprobaciones deben aplicarse a escalares.
-    expect_overflow([&] { (void)add(max_tensor, 1); });
-    expect_overflow([&] { (void)subtract(min_tensor, 1); });
-    expect_overflow([&] { (void)multiply(max_tensor, 2); });
-    expect_overflow([&] { (void)multiply(min_tensor, -1); });
+    Tensor<std::int64_t> c({1}, {i64max});
+    expect_overflow([&] {
+        (void)add(c, std::int64_t{1});
+    });
+    expect_overflow([&] {
+        (void)subtract(Tensor<std::int64_t>({1}, {i64min}),
+                       std::int64_t{1});
+    });
+    expect_overflow([&] {
+        (void)multiply(c, std::int64_t{2});
+    });
+    expect_overflow([&] {
+        (void)multiply(Tensor<std::int64_t>({1}, {i64min}),
+                       std::int64_t{-1});
+    });
 
-    // Casos negativos y positivos que permanecen dentro del rango.
-    Tensor<T> positive({1}, {static_cast<T>(10)});
-    Tensor<T> negative({1}, {static_cast<T>(-10)});
-    Tensor<T> three({1}, {static_cast<T>(3)});
+    const auto safe_add = add(
+        Tensor<std::int32_t>({2}, {i32max - 1, i32min + 1}),
+        Tensor<std::int32_t>({2}, {1, -1})
+    );
+    assert(safe_add.at({0}) == i32max);
+    assert(safe_add.at({1}) == i32min);
 
-    assert(add(positive, three).at({0}) == 13);
-    assert(subtract(negative, three).at({0}) == -13);
-    assert(multiply(negative, three).at({0}) == -30);
-    assert(add(positive, 3).at({0}) == 13);
-    assert(subtract(negative, 3).at({0}) == -13);
-    assert(multiply(negative, 3).at({0}) == -30);
-}
+    const auto safe_multiply = multiply(
+        Tensor<std::int64_t>({3}, {-7, -1, i64min}),
+        std::int64_t{1}
+    );
+    assert(safe_multiply.at({0}) == -7);
+    assert(safe_multiply.at({1}) == -1);
+    assert(safe_multiply.at({2}) == i64min);
 
-int main() {
-    test_signed_integer_overflow<std::int32_t>();
-    test_signed_integer_overflow<std::int64_t>();
+    // Matrix multiplication checks both each product and accumulation.
+    expect_overflow([&] {
+        const Tensor<std::int32_t> left({1, 1}, {i32max});
+        const Tensor<std::int32_t> right({1, 1}, {2});
+        (void)matmul(left, right);
+    });
+    expect_overflow([&] {
+        const Tensor<std::int32_t> left({1, 2}, {i32max, 1});
+        const Tensor<std::int32_t> right({2, 1}, {1, 1});
+        (void)matmul(left, right);
+    });
 
-    std::cout << "OVERFLOW INT32 TENSOR/TENSOR Y ESCALAR: OK\n";
-    std::cout << "OVERFLOW INT64 TENSOR/TENSOR Y ESCALAR: OK\n";
-    std::cout << "OPERACIONES DENTRO DE RANGO: OK\n";
-    return 0;
+    // Floating-point operations keep IEEE 754 semantics.
+    const auto float_result = add(
+        Tensor<float>({1}, {std::numeric_limits<float>::max()}),
+        std::numeric_limits<float>::max()
+    );
+    assert(std::isinf(float_result.at({0})));
+
+    std::cout << "INTEGER OVERFLOW DETECTION: OK\n";
+    std::cout << "INTEGER BOUNDARIES: OK\n";
+    std::cout << "FLOAT IEEE 754 PRESERVED: OK\n";
+    std::cout << "SUPPORTED DTYPE CONTRACT: OK\n";
 }

@@ -1,0 +1,21 @@
+#!/usr/bin/env sh
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+CXX="${CXX:-g++}"
+BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/rcc_numeric-sanitizers.XXXXXX")"
+trap 'rm -rf "$BUILD_DIR"' EXIT HUP INT TERM
+
+for suite in tensor operations integer_overflow integer_reductions core_boundaries dtype_conversion dtype_promotion scalar_promotion shape_manipulation axis_manipulation linalg nn autograd losses optim checkpoint training modules runtime data sampling
+do
+    source="$ROOT/tests/test_${suite}.cpp"
+    binary="$BUILD_DIR/test_${suite}_sanitized"
+
+    printf '\n===== SANITIZERS: test_%s =====\n' "$suite"
+    "$CXX" -std=c++17 -Wall -Wextra -Wpedantic \
+        -fsanitize=address,undefined -fno-omit-frame-pointer -g \
+        -I "$ROOT/include" "$source" -o "$binary"
+    "$binary"
+done
+
+printf '\nTODAS LAS SUITES ASAN/UBSAN: OK\n'

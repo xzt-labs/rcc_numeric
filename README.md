@@ -1,85 +1,107 @@
-# RCC Numeric / RCC AI
+# RCC Numeric
 
-RCC es un proyecto de framework de IA nativo en C++17. El objetivo es ejecutar y entrenar modelos sin que Python sea una dependencia de ejecución. La API actual es experimental y constituye una primera base, no un framework completo ni compatible todavía con modelos de producción.
+RCC Numeric is an independent C++17 tensor and AI-compute engine with a planned Python API. Its goal is to provide the numerical core for model inference, training and fine-tuning without making NumPy a runtime dependency.
 
-## Requisitos
+> **Status: experimental prototype.** The C++ tensor engine, initial reverse-mode autograd, training primitives, a small Transformer decoder and CPU inference path are under development. The Python package/bindings, external pretrained-model compatibility and production performance are not yet established.
 
-- Compilador C++17 (GCC, Clang o MSVC).
-- CMake 3.16 o posterior.
-- GCC o Clang para AddressSanitizer y UndefinedBehaviorSanitizer.
+## Current capabilities
 
-## Compilar y probar
+- Multidimensional tensors, views, strides, broadcasting and shape operations.
+- Explicit checked dtype conversions across float32, float64, int32 and int64; integer elementwise arithmetic, matmul and sums detect overflow.
+- Reductions and vector/matrix/batched matrix multiplication.
+- CPU fast path for contiguous 2D matrix multiplication.
+- Reverse-mode autograd and gradients for core neural operations.
+- Losses: MSE, BCE with logits and multiclass cross entropy.
+- Optimizers: SGD, Momentum, Adam and AdamW; StepLR and global gradient clipping.
+- Linear, Embedding, LoRA, LayerNorm, RMSNorm, MultiHeadAttention and TransformerBlock.
+- Small DecoderModel with incremental KV-cache generation.
+- Greedy, temperature, top-k, top-p and repetition-penalty sampling.
+- Versioned float32/float64 parameter checkpoints; in-memory optimizer and StepLR state snapshots (binary training-state persistence remains pending).
+- Typed TensorDataset with sequential batching and reproducible shuffled indices.
 
-Debug:
+## Build and test
+
+Requirements: a C++17 compiler (GCC 13+ recommended).
+
+CMake build:
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --parallel
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j2
 ctest --test-dir build --output-on-failure
 ```
 
-Release:
+Check that every public header compiles independently:
 
 ```bash
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
-cmake --build build-release --parallel
-ctest --test-dir build-release --output-on-failure
+sh tests/check_headers.sh
 ```
 
-Sanitizadores:
+Run all registered test suites directly:
 
 ```bash
-cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DRCC_ENABLE_SANITIZERS=ON
-cmake --build build-sanitize --parallel
-ctest --test-dir build-sanitize --output-on-failure
+sh tests/run_all.sh
 ```
 
-## API disponible
+Run all test suites with AddressSanitizer and UndefinedBehaviorSanitizer:
 
-El encabezado agregado `#include "rcc/rcc.hpp"` reúne los módulos actuales.
-
-- **Tensores:** almacenamiento compartido, vistas, strides, slicing positivo, transpose, reshape, squeeze/expand_dims y broadcasting.
-- **Operaciones:** suma, resta, multiplicación, división, funciones elementales y promoción de tipos.
-- **Álgebra lineal inicial:** producto matricial 2D, producto punto, suma y media global, reducción por eje.
-- **Neural network inicial:** ReLU, sigmoid, tanh, softmax por filas y MSE.
-- **Funciones de pérdida autodiferenciables:** MSE y entropía cruzada multiclase estable sobre logits.
-- **Autograd inicial:** grafo de diferenciación inversa para operaciones elementales, ReLU, sigmoid, suma/media, producto matricial y capa lineal con bias.
-- **Capas:** capa densa `nn::Linear` con inicialización reproducible.
-- **Optimizadores:** SGD y Adam.
-- **Entrenamiento:** función `training::train_step` para calcular pérdida, propagar gradientes y actualizar parámetros.
-
-## Ejemplo mínimo
-
-```cpp
-#include "rcc/rcc.hpp"
-
-int main() {
-    rcc::nn::Linear layer(3, 2);
-    rcc::autodiff::Variable input(
-        rcc::Tensor<double>({1, 3}, {0.2, 0.4, 0.6}), false
-    );
-    auto output = layer.forward(input);
-    return output.data().shape() == std::vector<std::size_t>({1, 2}) ? 0 : 1;
-}
+```bash
+sh tests/run_sanitizers.sh
 ```
 
-- **Datos:** `Dataset` con batching, barajado reproducible y descarte opcional del último lote.
-- **Persistencia inicial:** serialización binaria versionada de tensores RCCN con límite configurable de elementos al cargar.
+Verify installation and consumption through `find_package`:
 
-## Límites conocidos de esta etapa
+```bash
+sh tests/test_cmake_package.sh
+```
 
-- Autograd trabaja únicamente con `double`; las operaciones autodiferenciables elementales requieren formas iguales (sin broadcasting).
-- Las operaciones de álgebra lineal son CPU y no están optimizadas con BLAS/SIMD.
-- Softmax actual requiere matrices 2D y normaliza por fila.
-- La capa Linear admite entradas 2D [batch, in], pesos [in, out] y bias [out].
-- El entrenamiento actual es un paso básico; todavía no hay gestor de épocas, datasets, batching, métricas ni checkpoints.
-- La serialización actual guarda tensores individuales; todavía no hay checkpoints completos de modelos, tokenizadores, ejecución de Transformers/LLM ni carga de formatos externos.
-- El formato binario inicial usa representación nativa de tipos y endianess; no es todavía un formato portable entre arquitecturas.
-- No hay strides negativos ni slicing inverso; reshape requiere contigüidad.
-- No hay garantías de ABI/API estable.
+Run the standalone CPU matrix multiplication benchmark:
 
-## Dirección del proyecto
+```bash
+sh benchmarks/run_matmul.sh
+```
 
-El desarrollo se organizará en módulos verificables: núcleo numérico, álgebra lineal, autograd, capas y pérdidas, optimizadores y entrenamiento, datasets, serialización, tokenización, runtime de inferencia y backends acelerados. Cada módulo deberá tener pruebas unitarias y de integración antes de considerarse aceptado.
+## Install and consume with CMake
 
-La meta es eliminar Python como dependencia obligatoria de ejecución; no se promete compatibilidad universal con todos los modelos o formatos hasta implementar y validar cada backend.
+Install RCC to a chosen prefix:
+
+```bash
+cmake --install build --prefix /path/to/rcc-install
+```
+
+A consumer project can then use the exported target:
+
+```cmake
+find_package(rcc_numeric 0.2 CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE rcc::numeric)
+```
+
+Set `CMAKE_PREFIX_PATH` to the installation prefix when it is not in a standard CMake package location.
+
+## Roadmap and documentation
+
+- [Complete roadmap: C++ Core to Python AI API](docs/python-ai-parity-roadmap.md)
+- [Initial RCC Core audit](docs/rcc-core-audit.md)
+- [RCC Core API and mathematical contracts](docs/rcc-core-api-contracts.md)
+- [RCC Core memory and storage audit](docs/rcc-core-memory-audit.md)
+- [Detailed RCC Core remaining-work checklist](docs/rcc-core-remaining-checklist.md)
+- [A3 report: Tensor, shapes and views](docs/rcc-core-a3-tensor-shapes-views.md)
+- [AI engine scope and remaining work](docs/ai-engine-scope.md)
+- [Numerical contracts and exceptional-value behavior](docs/numerical-contracts.md)
+- [AI quick start](docs/quickstart-ai.md)
+- [Linear algebra report](docs/linalg-stage-report.md)
+- [Autograd report](docs/autograd-stage-report.md)
+- [Training report](docs/training-stage-report.md)
+- [Inference runtime report](docs/runtime-stage-report.md)
+
+## Current limitations
+
+- No Python package or bindings yet.
+- No GGUF or Safetensors model loader.
+- No tokenizer.
+- No GPU backend, SIMD kernels or parallel CPU execution.
+- Checkpoints currently store model parameters only; optimizer/scheduler snapshots are available in memory, but exact persisted training resume is not yet implemented.
+- LoRA is an initial implementation; QLoRA is not implemented.
+- The decoder is a small reference implementation, not yet validated against a production pretrained model.
+
+Do not infer production readiness or compatibility with external models from the presence of these APIs. Every capability still requires numerical, memory-safety, integration and target-hardware validation.

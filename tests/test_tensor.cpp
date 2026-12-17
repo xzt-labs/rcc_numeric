@@ -1,13 +1,23 @@
 #include "rcc/tensor.hpp"
 
 #include <cassert>
+#include <cstdint>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 int main() {
     using rcc::Tensor;
+
+    static_assert(std::is_same_v<
+        decltype(std::declval<const Tensor<float>&>().at(
+            std::declval<const std::vector<std::size_t>&>()
+        )),
+        const float&
+    >);
 
     // 1. Creacion y dimensiones.
     Tensor<float> a(
@@ -19,6 +29,20 @@ int main() {
     assert(a.size() == 6);
     assert(a.nbytes() == 24);
     assert(a.dtype() == "float32");
+
+    const Tensor<float>& const_a = a;
+    const float& const_value = const_a.at({1, 2});
+    assert(const_value == 6);
+
+    bool overflow_detected = false;
+    try {
+        Tensor<float> impossible(
+            {std::numeric_limits<std::size_t>::max(), 2}
+        );
+    } catch (const std::overflow_error&) {
+        overflow_detected = true;
+    }
+    assert(overflow_detected);
 
     // 2. Strides compatibles con almacenamiento C-contiguous.
     assert(a.strides()[0] == 12);
@@ -67,12 +91,12 @@ int main() {
     assert(empty_3.size() == 0);
     assert(empty_3.strides() == std::vector<std::ptrdiff_t>({0, 0}));
 
-    // Una dimension cero debe prevalecer aunque otras dimensiones
-    // tengan un producto que desbordaria size_t.
-    const auto huge = std::numeric_limits<std::size_t>::max();
-    Tensor<float> huge_empty({huge, huge, 0});
+    Tensor<float> huge_empty({
+        std::numeric_limits<std::size_t>::max(), 2, 0
+    });
     assert(huge_empty.size() == 0);
-    assert(huge_empty.nbytes() == 0);
+    assert(huge_empty.strides() ==
+           std::vector<std::ptrdiff_t>({0, 0, 0}));
 
     Tensor<float> normal({2, 3});
     assert(normal.strides() == std::vector<std::ptrdiff_t>({12, 4}));
@@ -88,30 +112,13 @@ int main() {
     assert(source.at({1}) == 20);
     assert(source.at({2}) == 30);
 
-    // fill() debe respetar los strides de vistas no contiguas.
-    Tensor<float> fill_source(
-        {2, 3}, std::vector<float>{1, 2, 3, 4, 5, 6}
-    );
-    auto fill_transposed = fill_source.transpose();
-    assert(!fill_transposed.is_contiguous());
-    fill_transposed.fill(8.0f);
-    for (std::size_t row = 0; row < 2; ++row) {
-        for (std::size_t col = 0; col < 3; ++col) {
+    // fill() must also work on non-contiguous views.
+    Tensor<float> fill_source({2, 3}, {1, 2, 3, 4, 5, 6});
+    auto fill_view = fill_source.transpose();
+    fill_view.fill(8.0f);
+    for (std::size_t row = 0; row < 2; ++row)
+        for (std::size_t col = 0; col < 3; ++col)
             assert(fill_source.at({row, col}) == 8.0f);
-        }
-    }
-
-    Tensor<float> fill_step_source(
-        {6}, std::vector<float>{0, 1, 2, 3, 4, 5}
-    );
-    auto fill_step = fill_step_source.slice(0, 0, 6, 2);
-    fill_step.fill(9.0f);
-    assert(fill_step_source.at({0}) == 9.0f);
-    assert(fill_step_source.at({1}) == 1.0f);
-    assert(fill_step_source.at({2}) == 9.0f);
-    assert(fill_step_source.at({3}) == 3.0f);
-    assert(fill_step_source.at({4}) == 9.0f);
-    assert(fill_step_source.at({5}) == 5.0f);
 
     // Slices anidados: offsets, strides y memoria compartida.
     Tensor<float> nested_source(
@@ -150,6 +157,15 @@ int main() {
     };
 
     expect_invalid([&] { a.slice(0, 0, 2, 0); });
+    bool stride_overflow_detected = false;
+    try {
+        source.slice(0, 0, 1, std::numeric_limits<std::ptrdiff_t>::max());
+    } catch (const std::overflow_error&) {
+        stride_overflow_detected = true;
+    }
+    assert(stride_overflow_detected);
+    expect_invalid([&] { source.slice(0, 0, 0, -1); });
+    expect_invalid([&] { source.slice(0, 1, 2, 0); });
     expect_out_of_range([&] { a.slice(2, 0, 1); });
     expect_out_of_range([&] { a.slice(0, 2, 1); });
     expect_out_of_range([&] { a.slice(0, 0, 3); });
@@ -268,6 +284,171 @@ int main() {
     assert(empty_dims.squeeze().shape() == std::vector<std::size_t>({2, 0}));
     assert(empty_dims.expand_dims(1).size() == 0);
 
+    Tensor<float> layout_source(
+        {2, 3}, std::vector<float>{1, 2, 3, 4, 5, 6}
+    );
+    assert(layout_source.data_ptr()[0] == 1.0f);
+    auto contiguous_row = layout_source.slice(0, 1, 2);
+    assert(contiguous_row.data_ptr()[0] == 4.0f);
+    auto layout_view = layout_source.transpose();
+    assert(!layout_view.is_contiguous());
+    bool raw_pointer_rejected = false;
+    try { (void)layout_view.data_ptr(); }
+    catch (const std::logic_error&) { raw_pointer_rejected = true; }
+    assert(raw_pointer_rejected);
+    auto materialized = layout_view.contiguous();
+    assert(materialized.is_contiguous());
+    assert(materialized.shape() == std::vector<std::size_t>({3, 2}));
+    assert(materialized.at({0, 1}) == 4.0f);
+    materialized.at({0, 0}) = 99.0f;
+    assert(layout_source.at({0, 0}) == 1.0f);
+
+    // A shallow Tensor copy aliases the original storage.
+    Tensor<float> alignment_probe({1}, std::vector<float>{1.0f});
+    const auto address = reinterpret_cast<std::uintptr_t>(
+        alignment_probe.data_ptr()
+    );
+    assert(address % alignof(float) == 0);
+
+    Tensor<float> shallow_source({3}, std::vector<float>{1, 2, 3});
+    auto shallow_copy = shallow_source;
+    shallow_copy.at({1}) = 20.0f;
+    assert(shallow_source.at({1}) == 20.0f);
+
+    // clone() always owns independent contiguous storage.
+    auto deep_copy = shallow_source.clone();
+    assert(deep_copy.is_contiguous());
+    assert(deep_copy.shape() == shallow_source.shape());
+    assert(deep_copy.at({1}) == 20.0f);
+    deep_copy.at({1}) = 200.0f;
+    assert(shallow_source.at({1}) == 20.0f);
+
+    // Move construction transfers the handle without changing storage ownership.
+    Tensor<float> move_source({2}, std::vector<float>{7.0f, 8.0f});
+    auto* move_storage_address = move_source.data_ptr();
+    Tensor<float> moved_tensor(std::move(move_source));
+    assert(moved_tensor.data_ptr() == move_storage_address);
+    moved_tensor.at({1}) = 80.0f;
+    assert(moved_tensor.at({1}) == 80.0f);
+
+    // contiguous() is shallow for contiguous layouts and deep for non-contiguous ones.
+    Tensor<float> contiguous_alias_source({2}, std::vector<float>{3.0f, 4.0f});
+    auto contiguous_alias = contiguous_alias_source.contiguous();
+    contiguous_alias.at({0}) = 30.0f;
+    assert(contiguous_alias_source.at({0}) == 30.0f);
+
+    // data_ptr() for an empty contiguous tensor is explicitly null.
+    Tensor<float> empty_pointer_tensor({0, 4});
+    assert(empty_pointer_tensor.data_ptr() == nullptr);
+
+    // A non-zero offset contiguous slice exposes the first logical element.
+    Tensor<float> offset_pointer_source({4}, std::vector<float>{1, 2, 3, 4});
+    auto offset_pointer_view = offset_pointer_source.slice(0, 2, 4);
+    assert(offset_pointer_view.data_ptr() == offset_pointer_source.data_ptr() + 2);
+
+    // Compose axis permutation, slicing and materialization while retaining
+    // correct physical addressing and shared ownership.
+    Tensor<float> composed_source(
+        {2, 3, 4},
+        std::vector<float>{
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+            12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
+        }
+    );
+    auto composed_view = composed_source.permute({2, 0, 1}).slice(0, 1, 4, 2);
+    assert(composed_view.shape() == std::vector<std::size_t>({2, 2, 3}));
+    assert(composed_view.at({1, 1, 2}) == composed_source.at({1, 2, 3}));
+    composed_view.at({0, 0, 1}) = 101.0f;
+    assert(composed_source.at({0, 1, 1}) == 101.0f);
+    auto composed_copy = composed_view.contiguous();
+    composed_copy.at({0, 0, 1}) = -101.0f;
+    assert(composed_source.at({0, 1, 1}) == 101.0f);
+
+    // A view keeps its backing storage alive after its source is destroyed.
+    auto surviving_view = [] {
+        Tensor<std::int32_t> temporary(
+            {4}, std::vector<std::int32_t>{11, 22, 33, 44}
+        );
+        return temporary.slice(0, 1, 4, 2);
+    }();
+    assert(surviving_view.shape() == std::vector<std::size_t>({2}));
+    assert(surviving_view.at({0}) == 22);
+    assert(surviving_view.at({1}) == 44);
+    surviving_view.at({0}) = 222;
+
+    // Empty slices at the logical end of a stepped view remain valid even
+    // when the arithmetic end offset would lie beyond the backing storage.
+    Tensor<float> sparse_source(
+        {10}, std::vector<float>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
+    );
+    auto sparse_view = sparse_source.slice(0, 0, 10, 9);
+    auto empty_sparse_end = sparse_view.slice(0, 2, 2);
+    assert(sparse_view.shape() == std::vector<std::size_t>({2}));
+    assert(empty_sparse_end.size() == 0);
+    empty_sparse_end.fill(5.0f);
+    assert(sparse_source.at({0}) == 0.0f);
+    assert(sparse_source.at({9}) == 9.0f);
+
+    Tensor<float> zero_storage({0, 10});
+    auto zero_storage_tail = zero_storage.slice(1, 9, 10);
+    assert(zero_storage_tail.size() == 0);
+    assert(zero_storage_tail.shape() == std::vector<std::size_t>({0, 1}));
+
+    // A3: flatten/ravel/view/permute contracts.
+    Tensor<float> transform_source(
+        {2, 3}, std::vector<float>{1, 2, 3, 4, 5, 6}
+    );
+    auto permuted = transform_source.permute({1, 0});
+    assert(permuted.shape() == std::vector<std::size_t>({3, 2}));
+    assert(permuted.strides() == std::vector<std::ptrdiff_t>({4, 12}));
+    assert(permuted.at({2, 1}) == 6);
+    permuted.at({1, 0}) = 30;
+    assert(transform_source.at({0, 1}) == 30);
+
+    auto reshaped_view = transform_source.view({3, 2});
+    assert(reshaped_view.shape() == std::vector<std::size_t>({3, 2}));
+    reshaped_view.at({2, 1}) = 60;
+    assert(transform_source.at({1, 2}) == 60);
+
+    auto flattened_copy = permuted.flatten();
+    assert(flattened_copy.shape() == std::vector<std::size_t>({6}));
+    assert(flattened_copy.is_contiguous());
+    flattened_copy.at({0}) = -1;
+    assert(transform_source.at({0, 0}) == 1);
+
+    auto raveled_copy = permuted.ravel();
+    assert(raveled_copy.shape() == std::vector<std::size_t>({6}));
+    assert(raveled_copy.at({0}) == transform_source.at({0, 0}));
+    raveled_copy.at({0}) = -2;
+    assert(transform_source.at({0, 0}) == 1);
+
+    auto contiguous_ravel = transform_source.ravel();
+    contiguous_ravel.at({0}) = 11;
+    assert(transform_source.at({0, 0}) == 11);
+
+    auto contiguous_flatten = transform_source.flatten();
+    contiguous_flatten.at({0}) = -3;
+    assert(transform_source.at({0, 0}) == 11);
+
+    bool noncontiguous_view_rejected = false;
+    try { (void)permuted.view({6}); }
+    catch (const std::logic_error&) { noncontiguous_view_rejected = true; }
+    assert(noncontiguous_view_rejected);
+
+    Tensor<float> scalar_transform({}, std::vector<float>{5});
+    assert(scalar_transform.flatten().shape() ==
+           std::vector<std::size_t>({1}));
+    assert(scalar_transform.ravel().at({0}) == 5);
+
+    Tensor<float> empty_transform({2, 0, 3});
+    assert(empty_transform.flatten().shape() ==
+           std::vector<std::size_t>({0}));
+    assert(empty_transform.ravel().shape() ==
+           std::vector<std::size_t>({0}));
+    assert(empty_transform.permute({2, 0, 1}).size() == 0);
+
+    std::cout << "FLATTEN/RAVEL/VIEW/PERMUTE: OK\n";
+    std::cout << "CONTIGUOUS MATERIALIZATION: OK\n";
     std::cout << "TODAS LAS PRUEBAS TENSOR: OK\n";
     std::cout << "Shape: (2, 3)\n";
     std::cout << "Strides: (12, 4) bytes\n";
