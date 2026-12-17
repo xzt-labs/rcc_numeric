@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <stdexcept>
 #include <type_traits>
 #include <vector>
@@ -151,6 +152,83 @@ inline std::vector<std::size_t> broadcast_index(
     return result;
 }
 
+template<typename T>
+T checked_add(T a, T b) {
+    static_assert(std::is_integral_v<T>);
+    const T max = std::numeric_limits<T>::max();
+
+    if constexpr (std::is_unsigned_v<T>) {
+        if (b > max - a)
+            throw std::overflow_error("Desbordamiento en suma entera");
+    } else {
+        const T min = std::numeric_limits<T>::min();
+        if ((b > 0 && a > max - b) ||
+            (b < 0 && a < min - b))
+            throw std::overflow_error("Desbordamiento en suma entera");
+    }
+
+    return static_cast<T>(a + b);
+}
+
+template<typename T>
+T checked_subtract(T a, T b) {
+    static_assert(std::is_integral_v<T>);
+
+    if constexpr (std::is_unsigned_v<T>) {
+        if (a < b)
+            throw std::overflow_error("Desbordamiento en resta entera");
+    } else {
+        const T max = std::numeric_limits<T>::max();
+        const T min = std::numeric_limits<T>::min();
+        if ((b < 0 && a > max + b) ||
+            (b > 0 && a < min + b))
+            throw std::overflow_error("Desbordamiento en resta entera");
+    }
+
+    return static_cast<T>(a - b);
+}
+
+template<typename T>
+T checked_multiply(T a, T b) {
+    static_assert(std::is_integral_v<T>);
+    const T max = std::numeric_limits<T>::max();
+
+    if constexpr (std::is_unsigned_v<T>) {
+        if (a != 0 && b > max / a)
+            throw std::overflow_error("Desbordamiento en multiplicacion entera");
+    } else {
+        const T min = std::numeric_limits<T>::min();
+
+        if (a > 0) {
+            if ((b > 0 && a > max / b) ||
+                (b < 0 && b < min / a))
+                throw std::overflow_error("Desbordamiento en multiplicacion entera");
+        } else if (a < 0) {
+            if ((b > 0 && a < min / b) ||
+                (b < 0 && a < max / b))
+                throw std::overflow_error("Desbordamiento en multiplicacion entera");
+        }
+    }
+
+    return static_cast<T>(a * b);
+}
+
+template<typename Out, typename Op>
+Out checked_operation(Out a, Out b, Op operation) {
+    if constexpr (std::is_integral_v<Out> &&
+                  std::is_same_v<Op, std::plus<void>>) {
+        return checked_add(a, b);
+    } else if constexpr (std::is_integral_v<Out> &&
+                         std::is_same_v<Op, std::minus<void>>) {
+        return checked_subtract(a, b);
+    } else if constexpr (std::is_integral_v<Out> &&
+                         std::is_same_v<Op, std::multiplies<void>>) {
+        return checked_multiply(a, b);
+    } else {
+        return operation(a, b);
+    }
+}
+
 template<typename Out, typename A, typename B, typename Op>
 Tensor<Out> binary_op_as(
     const Tensor<A>& a,
@@ -172,7 +250,7 @@ Tensor<Out> binary_op_as(
         const Out av = static_cast<Out>(a.at(index_a));
         const Out bv = static_cast<Out>(b.at(index_b));
 
-        result.at(out_index) = operation(av, bv);
+        result.at(out_index) = checked_operation<Out>(av, bv, operation);
     }
 
     return result;
@@ -223,7 +301,7 @@ Tensor<Out> scalar_op_as(
         const auto index = unravel_index(i, tensor.shape());
         const Out value = static_cast<Out>(tensor.at(index));
 
-        result.at(index) = operation(value, converted_scalar);
+        result.at(index) = checked_operation<Out>(value, converted_scalar, operation);
     }
 
     return result;
