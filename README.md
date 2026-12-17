@@ -69,7 +69,7 @@ Los tipos no incluidos en esta lista se rechazan en tiempo de compilacion.
 - No hay operaciones de asignacion/arithmetic in-place.
 - La division de enteros produce resultados `float64`; la division por cero sigue las reglas de coma flotante.
 - No se ofrece todavia una API de reducciones, productos matriciales ni algebra lineal.
-- Las pruebas existentes usan `assert`; deben ejecutarse en una configuracion que no defina `NDEBUG` (por ejemplo, `Debug`) para que las aserciones esten activas.
+- Las pruebas existentes usan `assert`. CMake desactiva `NDEBUG` para los ejecutables de prueba, por lo que las comprobaciones permanecen activas tambien en configuraciones `Release`.
 
 ## Estado
 
