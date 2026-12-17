@@ -13,6 +13,13 @@
 namespace rcc {
 
 template<typename T>
+inline constexpr bool is_supported_tensor_dtype_v =
+    std::is_same_v<T, float> ||
+    std::is_same_v<T, double> ||
+    std::is_same_v<T, std::int32_t> ||
+    std::is_same_v<T, std::int64_t>;
+
+template<typename T>
 std::string dtype_name() {
     if constexpr (std::is_same_v<T, float>) return "float32";
     if constexpr (std::is_same_v<T, double>) return "float64";
@@ -40,8 +47,8 @@ inline std::size_t checked_product(
 
 template<typename T>
 class Tensor {
-    static_assert(std::is_arithmetic_v<T>,
-                  "Tensor requiere un tipo aritmetico");
+    static_assert(is_supported_tensor_dtype_v<T>,
+                  "Tensor solo admite float, double, int32_t e int64_t");
 
 private:
     static std::ptrdiff_t checked_to_ptrdiff(std::size_t value) {
@@ -240,9 +247,22 @@ public:
             return;
         }
 
-        throw std::logic_error(
-            "fill de vistas no contiguas aun no implementado"
-        );
+        // Las vistas transpuestas o con saltos no ocupan un bloque
+        // contiguo. Recorrer sus indices logicos evita sobrescribir
+        // elementos ajenos a la vista.
+        std::vector<std::size_t> indices(dimensions(), 0);
+
+        for (std::size_t flat = 0; flat < size(); ++flat) {
+            std::size_t remainder = flat;
+
+            for (std::size_t axis = dimensions(); axis > 0; --axis) {
+                const std::size_t dim = shape_[axis - 1];
+                indices[axis - 1] = remainder % dim;
+                remainder /= dim;
+            }
+
+            at(indices) = value;
+        }
     }
 
     Tensor transpose(const std::vector<std::size_t>& axes) const {
