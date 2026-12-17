@@ -1,15 +1,16 @@
-# RCC Numeric
+# RCC Numeric / RCC AI
 
-RCC Numeric es una biblioteca pequeña de tensores numericos en C++17. La implementacion de `Tensor<T>` y las operaciones se encuentran en headers.
+RCC es un proyecto de framework de IA nativo en C++17. El objetivo es ejecutar y entrenar modelos sin que Python sea una dependencia de ejecución. La API actual es experimental y constituye una primera base, no un framework completo ni compatible todavía con modelos de producción.
 
 ## Requisitos
 
-- Compilador compatible con C++17 (GCC, Clang o MSVC).
+- Compilador C++17 (GCC, Clang o MSVC).
 - CMake 3.16 o posterior.
+- GCC o Clang para AddressSanitizer y UndefinedBehaviorSanitizer.
 
-## Compilar y ejecutar pruebas
+## Compilar y probar
 
-Desde la raiz del repositorio:
+Debug:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
@@ -17,8 +18,15 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-Para ejecutar las pruebas con AddressSanitizer y UndefinedBehaviorSanitizer
-(usando GCC o Clang):
+Release:
+
+```bash
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release --parallel
+ctest --test-dir build-release --output-on-failure
+```
+
+Sanitizadores:
 
 ```bash
 cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DRCC_ENABLE_SANITIZERS=ON
@@ -26,60 +34,47 @@ cmake --build build-sanitize --parallel
 ctest --test-dir build-sanitize --output-on-failure
 ```
 
-Para compilar la biblioteca sin los ejecutables de prueba:
+## API disponible
 
-```bash
-cmake -S . -B build -DRCC_BUILD_TESTS=OFF
-cmake --build build --parallel
-```
+El encabezado agregado `#include "rcc/rcc.hpp"` reúne los módulos actuales.
 
-## Uso basico
+- **Tensores:** almacenamiento compartido, vistas, strides, slicing positivo, transpose, reshape, squeeze/expand_dims y broadcasting.
+- **Operaciones:** suma, resta, multiplicación, división, funciones elementales y promoción de tipos.
+- **Álgebra lineal inicial:** producto matricial 2D, producto punto, suma y media global, reducción por eje.
+- **Neural network inicial:** ReLU, sigmoid, tanh, softmax por filas y MSE.
+- **Autograd inicial:** grafo de diferenciación inversa para operaciones elementales, ReLU, sigmoid, suma/media, producto matricial y capa lineal con bias.
+- **Capas:** capa densa `nn::Linear` con inicialización reproducible.
+- **Optimizadores:** SGD y Adam.
+- **Entrenamiento:** función `training::train_step` para calcular pérdida, propagar gradientes y actualizar parámetros.
+
+## Ejemplo mínimo
 
 ```cpp
-#include "rcc/operations.hpp"
-
-#include <cstdint>
+#include "rcc/rcc.hpp"
 
 int main() {
-    rcc::Tensor<float> a({2, 2}, {1, 2, 3, 4});
-    rcc::Tensor<float> b({2}, {10, 20});
-
-    auto c = rcc::add(a, b);       // broadcasting
-    auto d = rcc::multiply(c, 2);  // operacion con escalar
-
-    return d.at({1, 1}) == 48.0f ? 0 : 1;
+    rcc::nn::Linear layer(3, 2);
+    rcc::autodiff::Variable input(
+        rcc::Tensor<double>({1, 3}, {0.2, 0.4, 0.6}), false
+    );
+    auto output = layer.forward(input);
+    return output.data().shape() == std::vector<std::size_t>({1, 2}) ? 0 : 1;
 }
 ```
 
-## Tipos admitidos
+## Límites conocidos de esta etapa
 
-- `float` (`float32`)
-- `double` (`float64`)
-- `std::int32_t` (`int32`)
-- `std::int64_t` (`int64`)
+- Autograd trabaja únicamente con `double`; las operaciones autodiferenciables elementales requieren formas iguales (sin broadcasting).
+- Las operaciones de álgebra lineal son CPU y no están optimizadas con BLAS/SIMD.
+- Softmax actual requiere matrices 2D y normaliza por fila.
+- La capa Linear admite entradas 2D [batch, in], pesos [in, out] y bias [out].
+- El entrenamiento actual es un paso básico; todavía no hay gestor de épocas, datasets, batching, métricas ni checkpoints.
+- No hay todavía GPU, kernels paralelos, serialización de modelos, tokenizadores, ejecución de Transformers/LLM ni carga de formatos externos.
+- No hay strides negativos ni slicing inverso; reshape requiere contigüidad.
+- No hay garantías de ABI/API estable.
 
-Los tipos no incluidos en esta lista se rechazan en tiempo de compilacion.
+## Dirección del proyecto
 
-## Funcionalidad implementada
+El desarrollo se organizará en módulos verificables: núcleo numérico, álgebra lineal, autograd, capas y pérdidas, optimizadores y entrenamiento, datasets, serialización, tokenización, runtime de inferencia y backends acelerados. Cada módulo deberá tener pruebas unitarias y de integración antes de considerarse aceptado.
 
-- Almacenamiento compartido mediante vistas.
-- Indexacion multidimensional y strides en bytes.
-- Slicing de un eje con paso positivo.
-- Transpose, reshape de vistas contiguas, expand_dims y squeeze.
-- Broadcasting para operaciones binarias.
-- Promocion de tipos para operaciones tensor-tensor y tensor-escalar.
-- Deteccion de overflow en suma, resta y multiplicacion de resultados enteros.
-- `fill()` sobre tensores contiguos y vistas con strides.
-
-## Limites actuales
-
-- No se implementan strides negativos ni slicing inverso.
-- `reshape()` requiere una vista contigua.
-- No hay operaciones de asignacion/arithmetic in-place.
-- La division de enteros produce resultados `float64`; la division por cero sigue las reglas de coma flotante.
-- No se ofrece todavia una API de reducciones, productos matriciales ni algebra lineal.
-- Las pruebas existentes usan `assert`. CMake desactiva `NDEBUG` para los ejecutables de prueba, por lo que las comprobaciones permanecen activas tambien en configuraciones `Release`.
-
-## Estado
-
-La API es experimental. La compilacion y ejecucion de las pruebas deben verificarse en el entorno de desarrollo antes de considerar estable una version.
+La meta es eliminar Python como dependencia obligatoria de ejecución; no se promete compatibilidad universal con todos los modelos o formatos hasta implementar y validar cada backend.
