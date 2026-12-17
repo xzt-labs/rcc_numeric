@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -66,7 +67,13 @@ int main() {
     assert(empty_3.size() == 0);
     assert(empty_3.strides() == std::vector<std::ptrdiff_t>({0, 0}));
 
-    Tensor<float> normal({2, 3});
+    // Una dimension cero debe prevalecer aunque otras dimensiones
+    // tengan un producto que desbordaria size_t.
+    const auto huge = std::numeric_limits<std::size_t>::max();
+    Tensor<float> huge_empty({huge, huge, 0});
+    assert(huge_empty.size() == 0);
+    assert(huge_empty.nbytes() == 0);
+\n    Tensor<float> normal({2, 3});
     assert(normal.strides() == std::vector<std::ptrdiff_t>({12, 4}));
 
     // 8. fill() sobre una vista vacia al final del almacenamiento.
