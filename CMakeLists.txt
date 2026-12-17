@@ -42,6 +42,8 @@ if(RCC_BUILD_TESTS)
         test_scalar_promotion
         test_shape_manipulation
         test_integer_overflow
+        test_linalg
+        test_nn
     )
 
     foreach(test_name IN LISTS RCC_TESTS)
