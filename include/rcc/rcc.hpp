@@ -7,3 +7,5 @@
 #include "layers.hpp"
 #include "optim.hpp"
 #include "training.hpp"
+#include "dataset.hpp"
+#include "serialization.hpp"
