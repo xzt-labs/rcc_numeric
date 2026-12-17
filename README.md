@@ -17,6 +17,15 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
+Para ejecutar las pruebas con AddressSanitizer y UndefinedBehaviorSanitizer
+(usando GCC o Clang):
+
+```bash
+cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DRCC_ENABLE_SANITIZERS=ON
+cmake --build build-sanitize --parallel
+ctest --test-dir build-sanitize --output-on-failure
+```
+
 Para compilar la biblioteca sin los ejecutables de prueba:
 
 ```bash
