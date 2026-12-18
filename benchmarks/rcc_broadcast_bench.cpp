@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -11,7 +12,14 @@
 
 using Clock = std::chrono::steady_clock;
 
-template <typename TensorType, typename Function>
+bool selected(const char* dtype, const char* name) {
+    const char* dtype_filter = std::getenv("RCC_BENCH_DTYPE");
+    const char* case_filter = std::getenv("RCC_BENCH_CASE");
+    return (!dtype_filter || std::string(dtype_filter) == dtype) &&
+           (!case_filter || std::string(case_filter) == name);
+}
+
+template <typename Function>
 std::pair<double, long double> measure(Function&& function) {
     for (int i = 0; i < 3; ++i) {
         auto output = function();
@@ -40,9 +48,10 @@ std::pair<double, long double> measure(Function&& function) {
 template <typename T, typename Function>
 void emit(const char* dtype, const char* name, std::size_t elements,
           Function&& function) {
-    const auto result = measure<rcc::Tensor<T>>(
-        std::forward<Function>(function)
-    );
+    if (!selected(dtype, name))
+        return;
+
+    const auto result = measure(std::forward<Function>(function));
     std::cout << dtype << ',' << name << ',' << elements << ','
               << std::setprecision(12) << result.first << ','
               << std::setprecision(20) << result.second << '\n';
