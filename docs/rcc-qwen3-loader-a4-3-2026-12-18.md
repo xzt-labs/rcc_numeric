@@ -125,7 +125,7 @@ La validación de `config.json` no requiere descargar los pesos. La modalidad co
 - [ ] Igualdad de pesos si \`lm_head.weight\` aparece junto al embedding.
 - [ ] Carga transaccional de todos los pesos al almacenamiento del modelo.
 
-No se declara A4.3 cerrada hasta completar las comprobaciones pendientes. El lector inicial es un componente de desarrollo; todavía no constituye una ruta de inferencia completa.
+A4.3 queda validada en su alcance estructural: configuración oficial, 310 tensores requeridos y cabecera real. La comparación de muestras BF16 pertenece a A4.4 y sigue pendiente de ejecución. La igualdad de embeddings compartidos y la carga transaccional completa quedan para fases posteriores. El lector es todavía un componente de desarrollo; no constituye una ruta de inferencia completa.
 
 ## 7. Referencia de formato
 
@@ -164,3 +164,12 @@ python3 scripts/verify_qwen3_tensor_samples.py \
 ```
 
 El comparador exige igualdad bit a bit entre la salida C++ y el JSON de referencia generado desde las palabras BF16 descargadas. Esto valida únicamente las 16 primeras posiciones de ocho tensores; no prueba todavía la carga completa, la inferencia ni todas las posiciones de los tensores.
+
+### Criterios de aceptación A4.4
+
+- [x] Lectura por segmentos con límites de rango y memoria.
+- [x] Descarga selectiva fijada a la revisión oficial, con comprobación HTTP Range/Content-Range.
+- [x] Referencia independiente de bits F32 generada desde palabras BF16.
+- [x] Comparador automatizado bit a bit entre el probe C++ y la referencia.
+- [ ] Ejecución local de GCC, suites completas y ASan/UBSan tras estos cambios.
+- [ ] Comparación real de las ocho muestras en el equipo de desarrollo.
