@@ -623,7 +623,6 @@ Variable<T> matmul(const Variable<T>& left, const Variable<T>& right) {
             const bool left_vector = a->data.dimensions() == 1;
             const bool right_vector = b->data.dimensions() == 1;
             const auto left_rank = a->data.dimensions();
-            const auto right_rank = b->data.dimensions();
             const auto m = left_vector ? std::size_t{1}
                 : a->data.shape()[left_rank - 2];
             const auto k = a->data.shape().back();
