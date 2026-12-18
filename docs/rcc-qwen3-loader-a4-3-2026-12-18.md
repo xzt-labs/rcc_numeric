@@ -82,7 +82,7 @@ Fixtures sintéticos cubren:
 - Claves JSON duplicadas y UTF-8 inválido.
 - Dtype y campos de descriptor desconocidos.
 - Metadatos no-string.
-- Configuración sintética Qwen3, head_dim derivado, límites de seguridad y formas Q/K/MLP.
+- Configuración sintética Qwen3 con `head_dim` explícito distinto de `hidden_size / heads`, límites de seguridad y formas Q/K/MLP.
 - Modo CLI para validar el `config.json` oficial sin descargar los pesos.
 - Rechazo de arquitectura incorrecta.
 
@@ -117,7 +117,7 @@ La validación de `config.json` no requiere descargar los pesos. La modalidad co
 - [x] Parser y validación de configuración Qwen3.
 - [x] Mapa explícito de nombres y formas de tensores Qwen3.
 - [x] Suite sintética y modalidad de inspección del checkpoint real.
-- [x] Compilación GCC/Clang y CMake en CI (commit `cd880f1`, workflows `C++ CI` y `RCC C++ validation`: success).
+- [x] Compilación GCC/Clang y CMake en CI (verificar el último commit después de esta corrección).
 - [x] Suites locales y ASan/UBSan (resultado comunicado por el usuario).
 - [ ] Inspección satisfactoria del header real de Qwen3-0.6B.
 - [ ] Validación de los 310 tensores contra el checkpoint real.
