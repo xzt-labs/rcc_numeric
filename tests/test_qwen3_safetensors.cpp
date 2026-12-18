@@ -61,6 +61,8 @@ int main(int argc, char** argv) {
     assert(bf.size() == 2 && bf[0] == 1.5f && bf[1] == -2.0f);
     const auto scalar = file.read_f32("scalar");
     assert(scalar.size() == 1 && scalar[0] == 1.5f);
+    const auto scalar_slice = file.read_f32_slice("scalar", 0, 1);
+    assert(scalar_slice.size() == 1 && scalar_slice[0] == 1.5f);
 
     const auto bf_slice = file.read_f32_slice("bf", 1, 1);
     assert(bf_slice.size() == 1 && bf_slice[0] == -2.0f);

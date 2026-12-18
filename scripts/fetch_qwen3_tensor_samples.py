@@ -24,6 +24,7 @@ REPOSITORY = "Qwen/Qwen3-0.6B"
 REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
 FILE_SIZE = 1_503_300_328
 MAX_HEADER_BYTES = 100_000_000
+SAMPLE_COUNT = 16
 DEFAULT_TENSORS = (
     "model.embed_tokens.weight",
     "model.layers.0.self_attn.q_proj.weight",
@@ -100,12 +101,7 @@ def main() -> int:
     )
     parser.add_argument("--reference", type=Path,
                         help="reference JSON path (default: OUTPUT.reference.json)")
-    parser.add_argument("--elements", type=int, default=16)
-    parser.add_argument("--element-offset", type=int, default=0)
     args = parser.parse_args()
-
-    if args.elements <= 0 or args.element_offset < 0:
-        parser.error("--elements must be positive and --element-offset non-negative")
 
     url = f"https://huggingface.co/{REPOSITORY}/resolve/{REVISION}/model.safetensors"
     prefix = range_request(url, 0, 7, FILE_SIZE)
@@ -142,10 +138,8 @@ def main() -> int:
             or end - begin != total_elements * 2
         ):
             raise ValueError(f"invalid tensor offsets or byte count: {name}")
-        if args.element_offset >= total_elements:
-            raise ValueError(f"element offset outside tensor {name}: {args.element_offset}")
-        count = min(args.elements, total_elements - args.element_offset)
-        byte_start = data_start + begin + args.element_offset * 2
+        count = min(SAMPLE_COUNT, total_elements)
+        byte_start = data_start + begin
         byte_end = byte_start + count * 2 - 1
         raw = range_request(url, byte_start, byte_end, FILE_SIZE)
         bits = [
@@ -154,8 +148,8 @@ def main() -> int:
         ]
         samples.append({
             "name": name, "shape": shape, "dtype": "BF16",
-            "element_offset": args.element_offset, "count": count,
-            "payload_offset": begin + args.element_offset * 2,
+            "element_offset": 0, "count": count,
+            "payload_offset": begin,
             "f32_bits": bits, "raw_bf16_hex": raw.hex(),
         })
 
@@ -165,7 +159,9 @@ def main() -> int:
     )
     try:
         os.ftruncate(fd, FILE_SIZE)
-        os.pwrite(fd, prefix + header_bytes, 0)
+        header_payload = prefix + header_bytes
+        if os.pwrite(fd, header_payload, 0) != len(header_payload):
+            raise OSError("short local write for Safetensors header")
         for sample in samples:
             absolute = data_start + sample["payload_offset"]
             raw = bytes.fromhex(sample["raw_bf16_hex"])

@@ -36,8 +36,14 @@ def main() -> int:
         print(f"ERROR: cannot read reference JSON: {exc}", file=sys.stderr)
         return 2
 
+    if reference.get("repository") != "Qwen/Qwen3-0.6B" or reference.get(
+        "revision"
+    ) != "c1899de289a04d12100db370d81485cdf75e47ca":
+        print("ERROR: reference does not identify the pinned Qwen3-0.6B revision", file=sys.stderr)
+        return 2
+
     tensors = reference.get("tensors")
-    if not isinstance(tensors, list) or not tensors:
+    if not isinstance(tensors, list) or len(tensors) != 8:
         print("ERROR: reference contains no tensor samples", file=sys.stderr)
         return 2
 

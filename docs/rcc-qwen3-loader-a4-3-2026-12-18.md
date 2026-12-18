@@ -163,4 +163,4 @@ python3 scripts/verify_qwen3_tensor_samples.py \
   --samples /tmp/qwen3-0.6b-bf16-samples.safetensors
 ```
 
-El comparador exige igualdad bit a bit entre la salida C++ y el JSON de referencia generado desde las palabras BF16 descargadas. Esto valida únicamente las muestras seleccionadas; no prueba todavía la carga completa, la inferencia ni todas las posiciones de los tensores.
+El comparador exige igualdad bit a bit entre la salida C++ y el JSON de referencia generado desde las palabras BF16 descargadas. Esto valida únicamente las 16 primeras posiciones de ocho tensores; no prueba todavía la carga completa, la inferencia ni todas las posiciones de los tensores.
