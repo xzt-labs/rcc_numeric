@@ -25,7 +25,7 @@ class VerifyModelManifestTests(unittest.TestCase):
                     "size_bytes": len(payload),
                     "sha256": hashlib.sha256(payload).hexdigest(),
                     "git_blob_sha1": hashlib.sha1(
-                        f"blob {len(payload)}\\0".encode("ascii") + payload
+                        f"blob {len(payload)}".encode("ascii") + bytes([0]) + payload
                     ).hexdigest(),
                     "required": True,
                 }]
