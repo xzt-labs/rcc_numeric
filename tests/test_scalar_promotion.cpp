@@ -1,54 +1,72 @@
 #include "rcc/operations.hpp"
 
 #include <cassert>
+#include <cstdint>
 #include <iostream>
 #include <type_traits>
+#include <vector>
+
+namespace {
+
+template<typename T, typename S>
+void check_scalar_pair() {
+    using namespace rcc;
+    using Expected = scalar_promote_dtype_t<T, S>;
+    using ExpectedDivision = scalar_division_dtype_t<T, S>;
+    using AddResult = decltype(add(
+        std::declval<const Tensor<T>&>(), std::declval<S>()));
+    using DivideResult = decltype(divide(
+        std::declval<const Tensor<T>&>(), std::declval<S>()));
+
+    static_assert(std::is_same_v<AddResult, Tensor<Expected>>);
+    static_assert(std::is_same_v<DivideResult, Tensor<ExpectedDivision>>);
+
+    Tensor<T> input({1}, std::vector<T>{static_cast<T>(6)});
+    const auto added = add(input, static_cast<S>(2));
+    const auto divided = divide(input, static_cast<S>(2));
+    assert(added.at({0}) == static_cast<Expected>(8));
+    assert(divided.at({0}) == static_cast<ExpectedDivision>(3));
+    assert(added.dtype() == dtype_name<Expected>());
+    assert(divided.dtype() == dtype_name<ExpectedDivision>());
+}
+
+} // namespace
 
 int main() {
     using namespace rcc;
 
-    Tensor<float> f32({2}, {1.0f, 2.0f});
+    // All 16 ordered tensor-dtype/scalar-dtype combinations.
+    check_scalar_pair<float, float>();
+    check_scalar_pair<float, double>();
+    check_scalar_pair<float, std::int32_t>();
+    check_scalar_pair<float, std::int64_t>();
+    check_scalar_pair<double, float>();
+    check_scalar_pair<double, double>();
+    check_scalar_pair<double, std::int32_t>();
+    check_scalar_pair<double, std::int64_t>();
+    check_scalar_pair<std::int32_t, float>();
+    check_scalar_pair<std::int32_t, double>();
+    check_scalar_pair<std::int32_t, std::int32_t>();
+    check_scalar_pair<std::int32_t, std::int64_t>();
+    check_scalar_pair<std::int64_t, float>();
+    check_scalar_pair<std::int64_t, double>();
+    check_scalar_pair<std::int64_t, std::int32_t>();
+    check_scalar_pair<std::int64_t, std::int64_t>();
 
-    auto a = add(f32, 2.0);
-    auto b = add(f32, 2);
+    // Weak scalar promotion preserves a floating tensor's dtype.
+    static_assert(std::is_same_v<
+        scalar_promote_dtype_t<float, double>, float>);
+    static_assert(std::is_same_v<
+        scalar_promote_dtype_t<float, std::int64_t>, float>);
+    static_assert(std::is_same_v<
+        scalar_promote_dtype_t<double, float>, double>);
 
-    static_assert(std::is_same_v<decltype(a), Tensor<float>>);
-    static_assert(std::is_same_v<decltype(b), Tensor<float>>);
+    // Integer tensor + floating scalar promotes to float64.
+    static_assert(std::is_same_v<
+        scalar_promote_dtype_t<std::int32_t, float>, double>);
+    static_assert(std::is_same_v<
+        scalar_promote_dtype_t<std::int64_t, double>, double>);
 
-    assert(a.dtype() == "float32");
-    assert(b.dtype() == "float32");
-    assert(a.at({0}) == 3.0f);
-    assert(b.at({1}) == 4.0f);
-
-    Tensor<std::int32_t> i32({2}, {1, 2});
-
-    auto c = add(i32, 2.5);
-
-    static_assert(std::is_same_v<decltype(c), Tensor<double>>);
-
-    assert(c.dtype() == "float64");
-    assert(c.at({0}) == 3.5);
-
-    auto d = divide(f32, 2);
-
-    static_assert(std::is_same_v<decltype(d), Tensor<float>>);
-
-    assert(d.dtype() == "float32");
-    assert(d.at({1}) == 1.0f);
-
-    auto e = divide(i32, 2);
-
-    static_assert(std::is_same_v<decltype(e), Tensor<double>>);
-
-    assert(e.dtype() == "float64");
-    assert(e.at({1}) == 1.0);
-
-    std::cout << "FLOAT32 + PYTHON FLOAT: OK\n";
-    std::cout << "FLOAT32 + PYTHON INT: OK\n";
-    std::cout << "INT32 + PYTHON FLOAT: OK\n";
-    std::cout << "DIVISION FLOAT32 + ESCALAR: OK\n";
-    std::cout << "DIVISION INT32 + ESCALAR: OK\n";
-    std::cout << "TODAS LAS PRUEBAS SCALAR PROMOTION: OK\n";
-
-    return 0;
+    std::cout << "TENSOR-SCALAR DTYPE MATRIX: 16/16 OK\n";
+    std::cout << "WEAK FLOATING SCALAR PROMOTION: OK\n";
 }
