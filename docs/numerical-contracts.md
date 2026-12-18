@@ -11,7 +11,7 @@ Este documento define el comportamiento que las operaciones numericas publicas d
 - Las operaciones enteras admitidas son int32 e int64. Suma, resta y multiplicación elementwise y escalar detectan overflow antes de ejecutar la operación y lanzan `std::overflow_error`; no hay wraparound ni saturación silenciosa.
 - Las reducciones sum sobre int32 e int64 producen int64 y comprueban cada acumulación; el desbordamiento lanza std::overflow_error.
 - mean, variance y stddev sobre enteros producen float64; estas estadísticas pueden perder precisión para valores int64 grandes.
-- Tensor::astype<U>() ofrece conversiones explícitas entre los cuatro dtypes RCC. float-to-integer trunca hacia cero y rechaza NaN, infinitos y valores fuera de rango; integer-to-integer rechaza valores fuera de rango. integer-to-float permite pérdida de precisión; float-to-float rechaza overflow finito, pero conserva NaN e infinitos.
+- Tensor::astype<U>() ofrece conversiones explícitas entre los cuatro dtypes RCC. float-to-integer trunca hacia cero y valida el rango del valor truncado (por ejemplo, `INT32_MIN - 0.9` se convierte en `INT32_MIN`); rechaza NaN, infinitos y resultados truncados fuera de rango. integer-to-integer rechaza valores fuera de rango. integer-to-float permite pérdida de precisión; float-to-float rechaza overflow finito, pero conserva NaN e infinitos.
 - Los dtypes de Tensor están restringidos a float32, float64, int32 e int64. bool y unsigned no forman parte del contrato actual.
 
 ## Softmax y LogSoftmax
