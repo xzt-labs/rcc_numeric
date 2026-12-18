@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -223,6 +224,14 @@ int main(int argc, char** argv) {
         auto wrong = config;
         wrong.model_type = "llama";
         wrong.validate();
+    } catch (const std::invalid_argument&) { rejected = true; }
+    assert(rejected);
+
+    rejected = false;
+    try {
+        auto invalid_gqa = config;
+        invalid_gqa.num_key_value_heads = 3;
+        invalid_gqa.validate();
     } catch (const std::invalid_argument&) { rejected = true; }
     assert(rejected);
 
