@@ -1,5 +1,6 @@
 #include "rcc/tensor.hpp"
 #include "rcc/detail/tensor_layout.hpp"
+#include "rcc/detail/iteration_plan.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -34,6 +35,99 @@ int main() {
     assert(contiguous_layout.strides() ==
            std::vector<std::ptrdiff_t>({12, 4}));
     assert(contiguous_layout.offset() == 0);
+
+    // IterationPlan prepares broadcasting strides once and advances offsets
+    // incrementally, without creating Tensor views or per-element indices.
+    using rcc::detail::IterationOperand;
+    using rcc::detail::IterationPlan;
+
+    rcc::detail::TensorLayout plan_matrix({2, 3}, {12, 4}, 0);
+    rcc::detail::TensorLayout plan_row({3}, {4}, 1);
+    auto row_plan = IterationPlan<2>::make(
+        {2, 3},
+        std::array<IterationOperand, 2>{{
+            {&plan_matrix, sizeof(float)},
+            {&plan_row, sizeof(float)}
+        }}
+    );
+    assert(row_plan.size() == 6);
+    assert(row_plan.operands()[1].strides ==
+           std::vector<std::ptrdiff_t>({0, 1}));
+    std::vector<std::array<std::ptrdiff_t, 2>> row_offsets;
+    row_plan.for_each([&](std::size_t, const auto& offsets) {
+        row_offsets.push_back(offsets);
+    });
+    assert(row_offsets.size() == 6);
+    assert(row_offsets[0] == std::array<std::ptrdiff_t, 2>{0, 1});
+    assert(row_offsets[1] == std::array<std::ptrdiff_t, 2>{1, 2});
+    assert(row_offsets[2] == std::array<std::ptrdiff_t, 2>{2, 3});
+    assert(row_offsets[3] == std::array<std::ptrdiff_t, 2>{3, 1});
+    assert(row_offsets[5] == std::array<std::ptrdiff_t, 2>{5, 3});
+
+    rcc::detail::TensorLayout plan_column({2, 1}, {4, 4}, 0);
+    rcc::detail::TensorLayout plan_row_outer({1, 3}, {12, 4}, 0);
+    auto outer_plan = IterationPlan<2>::make(
+        {2, 3},
+        std::array<IterationOperand, 2>{{
+            {&plan_column, sizeof(float)},
+            {&plan_row_outer, sizeof(float)}
+        }}
+    );
+    assert(outer_plan.operands()[0].strides ==
+           std::vector<std::ptrdiff_t>({1, 0}));
+    assert(outer_plan.operands()[1].strides ==
+           std::vector<std::ptrdiff_t>({0, 1}));
+
+    rcc::detail::TensorLayout plan_transposed({2, 3}, {4, 8}, 2);
+    auto transpose_plan = IterationPlan<1>::make(
+        {2, 3},
+        std::array<IterationOperand, 1>{{
+            {&plan_transposed, sizeof(float)}
+        }}
+    );
+    std::vector<std::ptrdiff_t> transpose_offsets;
+    transpose_plan.for_each([&](std::size_t, const auto& offsets) {
+        transpose_offsets.push_back(offsets[0]);
+    });
+    assert(transpose_offsets ==
+           std::vector<std::ptrdiff_t>({2, 4, 6, 3, 5, 7}));
+
+    rcc::detail::TensorLayout plan_scalar({}, {}, 3);
+    auto scalar_plan = IterationPlan<1>::make(
+        {}, std::array<IterationOperand, 1>{{
+            {&plan_scalar, sizeof(double)}
+        }}
+    );
+    std::size_t scalar_visits = 0;
+    scalar_plan.for_each([&](std::size_t index, const auto& offsets) {
+        assert(index == 0);
+        assert(offsets[0] == 3);
+        ++scalar_visits;
+    });
+    assert(scalar_visits == 1);
+
+    rcc::detail::TensorLayout plan_empty({2, 0, 3}, {0, 0, 0}, 0);
+    auto empty_plan = IterationPlan<1>::make(
+        {2, 0, 3}, std::array<IterationOperand, 1>{{
+            {&plan_empty, sizeof(float)}
+        }}
+    );
+    assert(empty_plan.size() == 0);
+    std::size_t empty_visits = 0;
+    empty_plan.for_each([&](std::size_t, const auto&) { ++empty_visits; });
+    assert(empty_visits == 0);
+
+    bool plan_shape_rejected = false;
+    try {
+        (void)IterationPlan<1>::make(
+            {2, 3}, std::array<IterationOperand, 1>{{
+                {&plan_row, sizeof(float)}
+            }}
+        );
+    } catch (const std::invalid_argument&) {
+        plan_shape_rejected = true;
+    }
+    assert(plan_shape_rejected);
 
     // 1. Creacion y dimensiones.
     Tensor<float> a(
