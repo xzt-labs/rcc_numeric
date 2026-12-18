@@ -1,5 +1,7 @@
 #pragma once
 
+#include "storage.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -142,13 +144,13 @@ private:
         return position;
     }
 
-    std::shared_ptr<std::vector<T>> storage_;
+    Storage<T> storage_;
     std::vector<std::size_t> shape_;
     std::vector<std::ptrdiff_t> strides_;
     std::ptrdiff_t offset_ = 0;
 
     Tensor(
-        std::shared_ptr<std::vector<T>> storage,
+        Storage<T> storage,
         std::vector<std::size_t> shape,
         std::vector<std::ptrdiff_t> strides,
         std::ptrdiff_t offset
