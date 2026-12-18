@@ -84,7 +84,7 @@ int main() {
     assert(invalid);
 
     invalid = false;
-    try { matrix.squeeze({1}); }
+    try { matrix.squeeze(1); }
     catch (const std::invalid_argument&) { invalid = true; }
     assert(invalid);
 
@@ -94,7 +94,7 @@ int main() {
     assert(invalid);
 
     invalid = false;
-    try { padded.squeeze({8}); }
+    try { padded.squeeze(8); }
     catch (const std::out_of_range&) { invalid = true; }
     assert(invalid);
 
