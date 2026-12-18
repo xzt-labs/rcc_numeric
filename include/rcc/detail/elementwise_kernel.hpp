@@ -59,13 +59,17 @@ void matrix_binary_kernel(
                     static_cast<Out>(*a_inner),
                     static_cast<Out>(*b_inner)
                 );
-                a_inner += operands[0].strides[0];
-                b_inner += operands[1].strides[0];
+                if (row + 1 < rows) {
+                    a_inner += operands[0].strides[0];
+                    b_inner += operands[1].strides[0];
+                }
                 ++output_inner;
             }
-            a_outer += operands[0].strides[1];
-            b_outer += operands[1].strides[1];
-            output_outer += rows;
+            if (column + 1 < columns) {
+                a_outer += operands[0].strides[1];
+                b_outer += operands[1].strides[1];
+                output_outer += rows;
+            }
         }
         return;
     }
@@ -80,12 +84,16 @@ void matrix_binary_kernel(
                 static_cast<Out>(*a_inner),
                 static_cast<Out>(*b_inner)
             );
-            a_inner += operands[0].strides[1];
-            b_inner += operands[1].strides[1];
+            if (column + 1 < columns) {
+                a_inner += operands[0].strides[1];
+                b_inner += operands[1].strides[1];
+            }
         }
-        a_outer += operands[0].strides[0];
-        b_outer += operands[1].strides[0];
-        output_outer += columns;
+        if (row + 1 < rows) {
+            a_outer += operands[0].strides[0];
+            b_outer += operands[1].strides[0];
+            output_outer += columns;
+        }
     }
 }
 
