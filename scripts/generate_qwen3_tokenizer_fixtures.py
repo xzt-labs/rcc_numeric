@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Generate deterministic Qwen3 tokenizer fixtures from pinned local artifacts.
+
+This script is a development oracle only. RCC's C++ runtime must not depend on
+Python, Transformers, or Hugging Face Tokenizers.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import platform
+from pathlib import Path
+from typing import Any
+
+
+MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
+EXPECTED_VOCAB_SIZE = 151936
+EXPECTED_SPECIAL_IDS = {
+    "<|endoftext|>": 151643,
+    "<|im_start|>": 151644,
+    "<|im_end|>": 151645,
+    "<think>": 151667,
+    "</think>": 151668,
+}
+
+CASES = [
+    ("ascii_hello", "Hello"),
+    ("ascii_sentence", "Hello world"),
+    ("ascii_punctuation", "RCC: tensor, matmul, inference!"),
+    ("space_prefix", " Hello world"),
+    ("repeated_spaces", "dos   espacios    repetidos"),
+    ("tabs_and_trailing_space", "inicio\tmedio\tfin "),
+    ("spanish_accents", "¿Qué tal? Acción, pingüino y ñandú."),
+    ("spanish_uppercase", "ÁÉÍÓÚ Ü Ñ"),
+    ("unicode_cjk", "中文测试"),
+    ("unicode_cyrillic", "Проверка токенизатора"),
+    ("unicode_emoji", "Hola 👋🌍🙂"),
+    ("unicode_zwj", "👩‍💻 👨‍👩‍👧‍👦"),
+    ("numbers", "1 12 123 1234 9876543210"),
+    ("mixed_alphanumeric", "Qwen3-0.6B_v2"),
+    ("newlines_lf", "línea uno\nlínea dos\n"),
+    ("newlines_crlf", "línea uno\r\n\r\nlínea dos"),
+    ("empty", ""),
+    ("special_im_start", "<|im_start|>"),
+    ("special_im_end", "<|im_end|>"),
+    ("special_endoftext", "<|endoftext|>"),
+    ("special_think", "<think>"),
+    ("special_end_think", "</think>"),
+    ("special_in_context", "<|im_start|>user\nHola<|im_end|>"),
+    ("special_lookalike_prefix", "<|im_start"),
+    ("special_lookalike_suffix", "<|im_start|x>"),
+    ("special_embedded", "x<|im_end|>y"),
+    ("normalization_nfc", "café"),
+    ("normalization_nfd", "cafe\u0301"),
+]
+
+
+def load_tokenizer(model_dir: Path) -> tuple[Any, dict[str, str]]:
+    try:
+        import transformers
+        import tokenizers
+        from transformers import AutoTokenizer
+    except ImportError as exc:
+        raise SystemExit(
+            "Faltan dependencias del oráculo. Instala transformers y tokenizers "
+            "en un entorno de desarrollo; no se agregan al runtime C++."
+        ) from exc
+
+    tokenizer = AutoTokenizer.from_pretrained(
+        str(model_dir),
+        local_files_only=True,
+        trust_remote_code=False,
+        use_fast=True,
+    )
+    if not tokenizer.is_fast:
+        raise SystemExit("Se requiere el tokenizer fast basado en tokenizer.json.")
+    if tokenizer.vocab_size != EXPECTED_VOCAB_SIZE:
+        raise SystemExit(
+            f"Vocabulario inesperado: {tokenizer.vocab_size}; "
+            f"se esperaba {EXPECTED_VOCAB_SIZE}."
+        )
+
+    for token, expected_id in EXPECTED_SPECIAL_IDS.items():
+        actual_id = tokenizer.convert_tokens_to_ids(token)
+        if actual_id != expected_id:
+            raise SystemExit(
+                f"ID especial incorrecto para {token!r}: {actual_id}; "
+                f"se esperaba {expected_id}."
+            )
+
+    versions = {
+        "python": platform.python_version(),
+        "transformers": transformers.__version__,
+        "tokenizers": tokenizers.__version__,
+    }
+    return tokenizer, versions
+
+
+def build_fixture(tokenizer: Any, versions: dict[str, str]) -> dict[str, Any]:
+    cases: list[dict[str, Any]] = []
+    for case_id, text in CASES:
+        token_ids = tokenizer.encode(text, add_special_tokens=False)
+        decoded = tokenizer.decode(
+            token_ids,
+            skip_special_tokens=False,
+            clean_up_tokenization_spaces=False,
+        )
+        cases.append(
+            {
+                "id": case_id,
+                "input": text,
+                "input_ids": token_ids,
+                "decoded": decoded,
+            }
+        )
+
+    return {
+        "schema": "rcc-tokenizer-fixtures-v1",
+        "model": "Qwen/Qwen3-0.6B",
+        "model_revision": MODEL_REVISION,
+        "oracle": {
+            "implementation": "transformers.AutoTokenizer(use_fast=True)",
+            "versions": versions,
+            "add_special_tokens": False,
+            "skip_special_tokens": False,
+            "clean_up_tokenization_spaces": False,
+        },
+        "expected_vocab_size": EXPECTED_VOCAB_SIZE,
+        "expected_special_ids": EXPECTED_SPECIAL_IDS,
+        "cases": cases,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model-dir", type=Path, required=True)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("tests/fixtures/qwen3-0.6b-tokenizer-reference.json"),
+    )
+    args = parser.parse_args()
+
+    required = (
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.json",
+        "merges.txt",
+    )
+    missing = [name for name in required if not (args.model_dir / name).is_file()]
+    if missing:
+        raise SystemExit(
+            "Faltan artefactos locales: " + ", ".join(missing)
+            + ". No se realiza ninguna descarga automática."
+        )
+
+    tokenizer, versions = load_tokenizer(args.model_dir)
+    fixture = build_fixture(tokenizer, versions)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(
+        json.dumps(fixture, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(f"Fixture generado: {args.output}")
+    print(f"Casos: {len(fixture['cases'])}")
+    print(f"Oráculo: Transformers {versions['transformers']}, "
+          f"Tokenizers {versions['tokenizers']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
