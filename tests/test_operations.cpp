@@ -22,6 +22,19 @@ int main() {
     assert(c.at({1, 1}) == 25);
     assert(c.at({1, 2}) == 36);
 
+    // Same-shape contiguous binary fast path.
+    auto same_shape = add(a, a);
+    assert(same_shape.shape() == a.shape());
+    assert(same_shape.at({0, 0}) == 2);
+    assert(same_shape.at({1, 2}) == 12);
+
+    // Non-contiguous views must retain the stride-aware fallback.
+    auto transposed = a.transpose();
+    assert(!transposed.is_contiguous());
+    auto transposed_plus_one = add(transposed, 1.0f);
+    assert(transposed_plus_one.at({0, 1}) == 5);
+    assert(transposed_plus_one.at({2, 1}) == 7);
+
     auto d = multiply(c, 2.0f);
     assert(d.at({0, 0}) == 22);
     assert(d.at({1, 2}) == 72);
