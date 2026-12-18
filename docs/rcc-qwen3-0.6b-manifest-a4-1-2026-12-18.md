@@ -21,6 +21,7 @@ Archivos requeridos:
 | Archivo | Bytes | Identidad fijada |
 |---|---:|---|
 | `LICENSE` | 11 343 | Git blob SHA-1 `6634c8cc3133b3848ec74b9f275acaaa1ea618ab` |
+| `LICENSE` | 11 343 | Git blob SHA-1 `6634c8cc3133b3848ec74b9f275acaaa1ea618ab` |
 | `config.json` | 726 | Git blob SHA-1 `f5c3703b78ae2a478ae15b247e9f855e0ce2107b` |
 | `generation_config.json` | 239 | Git blob SHA-1 `20a8a9156fc8c3f25295ca067f61fdf120d517c5` |
 | `merges.txt` | 1 671 853 | Git blob SHA-1 `31349551d90c7606f325fe0f11bbb8bd5fa0d7c7` |
@@ -98,4 +99,4 @@ python3 tests/test_verify_model_manifest.py
 
 ## 5. Criterio de cierre A4.1
 
-A4.1 queda documentada cuando el manifiesto, las revisiones, las identidades disponibles, el procedimiento de descarga y el verificador están versionados. La validación local de los ocho artefactos se realizará en el equipo donde se descarguen; hasta entonces, la verificación integral de los archivos se considera pendiente.
+A4.1 queda documentada cuando el manifiesto, las revisiones, las identidades disponibles, el procedimiento de descarga y el verificador están versionados. La validación local de los nueve artefactos se realizará en el equipo donde se descarguen; hasta entonces, la verificación integral de los archivos se considera pendiente.
