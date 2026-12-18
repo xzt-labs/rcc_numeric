@@ -140,6 +140,32 @@ def build_fixture(tokenizer: Any, versions: dict[str, str]) -> dict[str, Any]:
             raise SystemExit(f"Token especial no indivisible: {token!r}")
         all_special_ids[token] = token_id
 
+    added_tokens = []
+    for token_id, added_token in sorted(tokenizer.added_tokens_decoder.items()):
+        token = added_token.content
+        actual_id = tokenizer.encode(token, add_special_tokens=False)
+        if actual_id != [int(token_id)]:
+            raise SystemExit(f"AddedToken no indivisible: {token!r} (id {token_id})")
+        added_tokens.append({
+            "id": int(token_id),
+            "content": token,
+            "special": bool(added_token.special),
+            "normalized": bool(added_token.normalized),
+            "lstrip": bool(added_token.lstrip),
+            "rstrip": bool(added_token.rstrip),
+            "single_word": bool(added_token.single_word),
+        })
+        cases.append({
+            "id": f"added_token_{token_id}",
+            "input": token,
+            "input_ids": [int(token_id)],
+            "decoded": tokenizer.decode(
+                [int(token_id)],
+                skip_special_tokens=False,
+                clean_up_tokenization_spaces=False,
+            ),
+        })
+
     for token, expected_id in EXPECTED_SPECIAL_IDS.items():
         case_id = {
             "<|endoftext|>": "special_endoftext",
@@ -166,6 +192,7 @@ def build_fixture(tokenizer: Any, versions: dict[str, str]) -> dict[str, Any]:
         "expected_total_tokenizer_size": EXPECTED_TOTAL_VOCAB_SIZE,
         "model_embedding_rows": MODEL_EMBEDDING_ROWS,
         "expected_special_ids": all_special_ids,
+        "expected_added_tokens": added_tokens,
         "cases": cases,
     }
 
