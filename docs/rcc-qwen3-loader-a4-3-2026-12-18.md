@@ -1,6 +1,6 @@
 # RCC-PY2CPP-001 — A4.3: lector Safetensors y mapa Qwen3-0.6B
 
-**Estado A4.3:** pruebas sintéticas y ASan/UBSan reportadas como satisfactorias por el usuario; configuración oficial y cabecera real validadas localmente (311 tensores: 310 requeridos + 1 opcional). La lectura de muestras BF16 reales corresponde a A4.4 y sigue pendiente.  
+**Estado A4.3:** pruebas sintéticas, ASan/UBSan, configuración oficial y cabecera real validadas localmente (311 tensores: 310 requeridos + 1 opcional). La comprobación selectiva BF16 A4.3-S también está cerrada: 8 tensores × 16 valores, 128/128 coincidencias bit a bit. Esto no equivale a carga completa ni inferencia.  
 **Modelo:** Qwen/Qwen3-0.6B  
 **Revisión fijada:** \`c1899de289a04d12100db370d81485cdf75e47ca\`  
 **Runtime:** C++17; sin Python, Transformers ni PyTorch.
@@ -131,9 +131,9 @@ A4.3 queda validada en su alcance estructural: configuración oficial, 310 tenso
 
 La estructura binaria sigue la especificación oficial: prefijo little-endian de 8 bytes, JSON UTF-8, offsets relativos al inicio del byte-buffer y cobertura íntegra del buffer. Véase la documentación y el esquema oficial de Safetensors.
 
-## 8. A4.4 — lectura selectiva de muestras BF16
+## 8. A4.3-S — lectura selectiva de muestras BF16
 
-A4.4 separa la lectura de datos reales de la inspección del header:
+A4.3-S separa la lectura de datos reales de la inspección del header:
 
 - `SafeTensorFile::read_f32_slice(name, offset, count)` lee un rango contiguo sin materializar el tensor completo y aplica límites de elementos y offsets.
 - `scripts/fetch_qwen3_tensor_samples.py` solicita por HTTP Range el header oficial y pequeñas regiones de ocho tensores representativos de la revisión fijada. Rechaza respuestas que no sean HTTP 206 o cuyo Content-Range no coincida exactamente.
@@ -165,11 +165,13 @@ python3 scripts/verify_qwen3_tensor_samples.py \
 
 El comparador exige igualdad bit a bit entre la salida C++ y el JSON de referencia generado desde las palabras BF16 descargadas. Esto valida únicamente las 16 primeras posiciones de ocho tensores; no prueba todavía la carga completa, la inferencia ni todas las posiciones de los tensores.
 
-### Criterios de aceptación A4.4
+### Criterios de aceptación A4.3-S
 
 - [x] Lectura por segmentos con límites de rango y memoria.
 - [x] Descarga selectiva fijada a la revisión oficial, con comprobación HTTP Range/Content-Range.
 - [x] Referencia independiente de bits F32 generada desde palabras BF16.
 - [x] Comparador automatizado bit a bit entre el probe C++ y la referencia.
-- [ ] Ejecución local de GCC, suites completas y ASan/UBSan tras estos cambios.
-- [ ] Comparación real de las ocho muestras en el equipo de desarrollo.
+- [x] Compilación local GCC del probe y ejecución local de ASan/UBSan (resultado comunicado por el usuario).
+- [x] Comparación real: 8/8 tensores, 16 valores cada uno, 128/128 bits F32 idénticos a la referencia BF16.
+
+La suite local `tests/run_all.sh` no queda marcada aquí: el resultado de esa ejecución no ha sido aportado. La CI de GitHub del commit de cierre anterior sí completó correctamente ambos workflows.
