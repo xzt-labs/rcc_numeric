@@ -64,6 +64,18 @@ int main() {
     assert(column_max.at({0}) == 4.0f);
     assert(column_max.at({2}) == 6.0f);
 
+    // min/max propagate any NaN in the complete reduction slice.
+    const double quiet_nan = std::numeric_limits<double>::quiet_NaN();
+    Tensor<double> nan_extremes({2, 2}, {1.0, quiet_nan, -3.0, 4.0});
+    assert(std::isnan(min(nan_extremes).at({})));
+    assert(std::isnan(max(nan_extremes).at({})));
+    const auto nan_row_min = min(nan_extremes, 1);
+    const auto nan_row_max = max(nan_extremes, 1);
+    assert(std::isnan(nan_row_min.at({0})));
+    assert(std::isnan(nan_row_max.at({0})));
+    assert(nan_row_min.at({1}) == -3.0);
+    assert(nan_row_max.at({1}) == 4.0);
+
     // Reducciones sobre una vista no contigua.
     auto transposed = a.transpose();
     auto transposed_sums = sum(transposed, 1);
