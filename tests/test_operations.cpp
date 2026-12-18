@@ -37,6 +37,14 @@ int main() {
     assert(transposed_plus_one.at({0, 1}) == 5);
     assert(transposed_plus_one.at({2, 1}) == 7);
 
+    // Scalar elementwise operations preserve the physical order of
+    // Fortran-contiguous transpose views as well.
+    auto transposed_scaled = multiply(transposed, 2.0f);
+    assert(transposed_scaled.is_fortran_contiguous());
+    assert(!transposed_scaled.is_contiguous());
+    assert(transposed_scaled.at({0, 1}) == 8.0f);
+    assert(transposed_scaled.at({2, 1}) == 12.0f);
+
     auto d = multiply(c, 2.0f);
     assert(d.at({0, 0}) == 22);
     assert(d.at({1, 2}) == 72);
@@ -152,7 +160,8 @@ int main() {
     // Binary operations over two non-contiguous views must preserve strides.
     auto transposed_sum = add(transposed, transposed);
     assert(transposed_sum.shape() == transposed.shape());
-    assert(transposed_sum.is_contiguous());
+    assert(transposed_sum.is_fortran_contiguous());
+    assert(!transposed_sum.is_contiguous());
     assert(transposed_sum.at({0, 1}) == 8);
     assert(transposed_sum.at({2, 1}) == 12);
 
