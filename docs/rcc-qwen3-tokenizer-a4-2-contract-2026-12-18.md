@@ -76,7 +76,7 @@ El generador también produce tests/fixtures/qwen3-0.6b-tokenizer-reference.hpp,
 Después de generar los fixtures, ejecutar desde la raíz del repositorio:
 
 ```sh
-scripts/run_qwen3_tokenizer_differential.sh
+sh scripts/run_qwen3_tokenizer_differential.sh
 ```
 
 El runner compila el harness C++17 contra ICU4C y carga vocab.json/merges.txt locales. Admite una ruta alternativa como primer argumento. Es una prueba local opt-in: los artefactos de modelo no se descargan ni se incluyen en CI. El harness no enlaza Python, Transformers ni Tokenizers.
