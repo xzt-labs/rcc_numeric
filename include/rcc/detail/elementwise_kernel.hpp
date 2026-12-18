@@ -32,7 +32,7 @@ void contiguous_unary_kernel(
     std::size_t count,
     const Input* input,
     Out* output,
-    const SqrtOperation&
+    SqrtOperation&
 ) {
     contiguous_sqrt_kernel<Out>(count, input, output);
 }
