@@ -1,2 +1,5 @@
 # CMake build output
 /build*/
+
+# Downloaded model artifacts (never commit weights)
+/models/qwen3-0.6b/artifacts/
