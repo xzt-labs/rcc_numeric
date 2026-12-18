@@ -6,6 +6,7 @@
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
+#include <vector>
 
 int main() {
     using namespace rcc;
@@ -63,6 +64,27 @@ int main() {
     assert(transposed_sqrt.shape() == transposed.shape());
     assert(std::abs(transposed_sqrt.at({0, 1}) - 2.0f) < 1e-6f);
     assert(std::abs(transposed_sqrt.at({2, 1}) - std::sqrt(6.0f)) < 1e-6f);
+    assert(transposed_sqrt.is_contiguous());
+
+    // Tiled transpose kernel: non-square dimensions cross multiple tile
+    // boundaries and must preserve logical values and contiguous output.
+    std::vector<float> tile_values(37 * 41);
+    for (std::size_t i = 0; i < tile_values.size(); ++i)
+        tile_values[i] = static_cast<float>(i + 1);
+    Tensor<float> tile_source({37, 41}, std::move(tile_values));
+    const auto tile_view = tile_source.transpose();
+    const auto tile_result = sqrt(tile_view);
+    assert(tile_result.shape() == std::vector<std::size_t>({41, 37}));
+    assert(tile_result.is_contiguous());
+    assert(std::abs(tile_result.at({0, 0}) - 1.0f) < 1e-6f);
+    assert(std::abs(
+        tile_result.at({17, 23}) -
+        std::sqrt(tile_source.at({23, 17}))
+    ) < 1e-6f);
+    assert(std::abs(
+        tile_result.at({40, 36}) -
+        std::sqrt(tile_source.at({36, 40}))
+    ) < 1e-6f);
 
     // Broadcasting con dos dimensiones
     Tensor<float> x({2, 1}, {10, 20});
