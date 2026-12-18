@@ -42,12 +42,21 @@ def git_blob_sha1(path: Path) -> str:
 def verify(manifest: dict[str, Any], model_dir: Path) -> tuple[int, int]:
     passed = 0
     failed = 0
+    root = model_dir.resolve()
 
     for entry in manifest.get("files", []):
         if not entry.get("required", True):
             continue
 
-        path = model_dir / entry["path"]
+        relative_path = Path(entry["path"])
+        path = (root / relative_path).resolve()
+        try:
+            path.relative_to(root)
+        except ValueError:
+            print(f"FAIL     {entry['path']}: path escapes model directory")
+            failed += 1
+            continue
+
         if not path.is_file():
             print(f"MISSING  {entry['path']}")
             failed += 1
