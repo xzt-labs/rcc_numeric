@@ -112,3 +112,9 @@ jobs:
               -I include $ICU_CFLAGS "$source" -o "/tmp/${name}_sanitized" $ICU_LIBS
             "/tmp/${name}_sanitized"
           done
+          echo "===== SANITIZERS: test_qwen3_math_fixtures ====="
+          g++ -std=c++17 -Wall -Wextra -Wpedantic \
+            -fsanitize=address,undefined -fno-omit-frame-pointer -g \
+            -I include tests/test_qwen3_math_fixtures.cpp \
+            -o /tmp/test_qwen3_math_fixtures_sanitized
+          /tmp/test_qwen3_math_fixtures_sanitized tests/fixtures/qwen3_math_reference.json
