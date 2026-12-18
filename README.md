@@ -99,8 +99,8 @@ Set `CMAKE_PREFIX_PATH` to the installation prefix when it is not in a standard 
 ## Current limitations
 
 - No Python package or bindings yet.
-- No GGUF or Safetensors model loader.
-- No tokenizer.
+- Initial Safetensors metadata reader, BF16/F32-to-float reader and Qwen3 tensor-map validator are under development; full transactional model loading and GGUF remain pending.
+- Qwen3 tokenizer passed 54 local differential cases; broader Unicode/property coverage remains ongoing.
 - No GPU backend, SIMD kernels or parallel CPU execution.
 - Checkpoints currently store model parameters only; optimizer/scheduler snapshots are available in memory, but exact persisted training resume is not yet implemented.
 - LoRA is an initial implementation; QLoRA is not implemented.
