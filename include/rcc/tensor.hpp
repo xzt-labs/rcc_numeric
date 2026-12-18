@@ -365,9 +365,14 @@ public:
 
         std::size_t expected = sizeof(T);
         for (std::size_t i = 0; i < layout_.shape().size(); ++i) {
-            if (layout_.shape()[i] > 1 &&
-                layout_.strides()[i] != static_cast<std::ptrdiff_t>(expected))
-                return false;
+            if (layout_.shape()[i] > 1) {
+                if (expected > static_cast<std::size_t>(
+                        std::numeric_limits<std::ptrdiff_t>::max()))
+                    throw std::overflow_error("Stride demasiado grande");
+                if (layout_.strides()[i] !=
+                    static_cast<std::ptrdiff_t>(expected))
+                    return false;
+            }
 
             if (layout_.shape()[i] != 0 &&
                 expected > std::numeric_limits<std::size_t>::max() /
