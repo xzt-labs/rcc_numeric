@@ -253,6 +253,30 @@ int main() {
     assert(four_d_sum.at({1, 0, 2, 0}) == 106.0f);
     assert(four_d_sum.at({1, 3, 2, 4}) == 125.0f);
 
+    // Rank-1 broadcasting: a singleton vector expands without materializing copies.
+    Tensor<float> singleton_vector({1}, {7.0f});
+    Tensor<float> ordinary_vector({5}, {1, 2, 3, 4, 5});
+    const auto rank_one_sum = add(singleton_vector, ordinary_vector);
+    assert(rank_one_sum.shape() == std::vector<std::size_t>({5}));
+    assert(rank_one_sum.at({0}) == 8.0f);
+    assert(rank_one_sum.at({4}) == 12.0f);
+
+    // Rank-5 broadcasting verifies that traversal is not specialized to 3D/4D:
+    // (2, 1, 3, 1, 2) + (1, 4, 1, 5, 1) -> (2, 4, 3, 5, 2).
+    Tensor<float> five_d_left({2, 1, 3, 1, 2}, {
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
+    });
+    std::vector<float> five_d_right_values(20);
+    for (std::size_t i = 0; i < five_d_right_values.size(); ++i)
+        five_d_right_values[i] = static_cast<float>(100 + i);
+    Tensor<float> five_d_right({1, 4, 1, 5, 1}, five_d_right_values);
+    const auto five_d_sum = add(five_d_left, five_d_right);
+    assert(five_d_sum.shape() ==
+           std::vector<std::size_t>({2, 4, 3, 5, 2}));
+    assert(five_d_sum.at({0, 0, 0, 0, 0}) == 101.0f);
+    assert(five_d_sum.at({1, 2, 1, 3, 0}) == 122.0f);
+    assert(five_d_sum.at({1, 3, 2, 4, 1}) == 131.0f);
+
     // Rank-3 broadcasting also works with a transposed/non-contiguous view.
     Tensor<float> cube_source({2, 3, 4}, std::vector<float>{
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
