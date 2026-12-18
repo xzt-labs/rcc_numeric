@@ -466,6 +466,40 @@ int main() {
     for (std::size_t i = 0; i < 2; ++i)
         assert(std::isfinite(extreme_rms_x.grad().at({i})));
 
+    // Non-finite normalization rows propagate through backward as well.
+    const double normalization_nan =
+        std::numeric_limits<double>::quiet_NaN();
+    Variable<double> nan_layer_x(
+        Tensor<double>({2}, {normalization_nan, 0.0}), true
+    );
+    Variable<double> nan_layer_gamma(
+        Tensor<double>({2}, {1.0, 1.0}), true
+    );
+    Variable<double> nan_layer_beta(
+        Tensor<double>({2}, {0.0, 0.0}), true
+    );
+    auto nan_layer_output = layer_norm(
+        nan_layer_x, nan_layer_gamma, nan_layer_beta
+    );
+    nan_layer_output.backward(Tensor<double>({2}, {1.0, 1.0}));
+    for (std::size_t i = 0; i < 2; ++i) {
+        assert(std::isnan(nan_layer_x.grad().at({i})));
+        assert(std::isnan(nan_layer_gamma.grad().at({i})));
+    }
+
+    Variable<double> nan_rms_x(
+        Tensor<double>({2}, {normalization_nan, 0.0}), true
+    );
+    Variable<double> nan_rms_gamma(
+        Tensor<double>({2}, {1.0, 1.0}), true
+    );
+    auto nan_rms_output = rms_norm(nan_rms_x, nan_rms_gamma);
+    nan_rms_output.backward(Tensor<double>({2}, {1.0, 1.0}));
+    for (std::size_t i = 0; i < 2; ++i) {
+        assert(std::isnan(nan_rms_x.grad().at({i})));
+        assert(std::isnan(nan_rms_gamma.grad().at({i})));
+    }
+
     // Attention backward matches the equal-mass +infinity forward policy.
     Variable<double> infinite_attention_q(
         Tensor<double>({1, 1, 1}, {max_double}), true
