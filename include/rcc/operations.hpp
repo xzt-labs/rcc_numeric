@@ -1,6 +1,8 @@
 #pragma once
 
 #include "tensor.hpp"
+#include "detail/iteration_plan.hpp"
+#include "detail/tensor_access.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -237,17 +239,30 @@ Tensor<Out> binary_op_as(
         return result;
     }
 
-    for (std::size_t i = 0; i < output_size; ++i) {
-        const auto out_index = unravel_index(i, output_shape);
+    // General path: prepare stride conversion, broadcasting and bounds once.
+    const auto& a_layout = detail::TensorAccess<A>::layout(a);
+    const auto& b_layout = detail::TensorAccess<B>::layout(b);
+    const auto plan = detail::IterationPlan<2>::make(
+        output_shape,
+        std::array<detail::IterationOperand, 2>{{
+            {&a_layout, sizeof(A), detail::TensorAccess<A>::storage_size(a)},
+            {&b_layout, sizeof(B), detail::TensorAccess<B>::storage_size(b)}
+        }}
+    );
 
-        const auto index_a = broadcast_index(out_index, a.shape());
-        const auto index_b = broadcast_index(out_index, b.shape());
+    const A* a_storage = detail::TensorAccess<A>::storage_data(a);
+    const B* b_storage = detail::TensorAccess<B>::storage_data(b);
+    Out* out_data = result.data_ptr();
 
-        const Out av = static_cast<Out>(a.at(index_a));
-        const Out bv = static_cast<Out>(b.at(index_b));
-
-        result.at(out_index) = operation(av, bv);
-    }
+    plan.for_each([&](std::size_t linear, const auto& offsets) {
+        const Out av = static_cast<Out>(
+            a_storage[static_cast<std::size_t>(offsets[0])]
+        );
+        const Out bv = static_cast<Out>(
+            b_storage[static_cast<std::size_t>(offsets[1])]
+        );
+        out_data[linear] = operation(av, bv);
+    });
 
     return result;
 }
