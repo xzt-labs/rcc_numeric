@@ -77,7 +77,6 @@ int main() {
            std::vector<std::size_t>({2, 0, 3}));
 
     // Floating-point exceptional values follow IEEE 754 semantics.
-    const float infinity = std::numeric_limits<float>::infinity();
     const float nan = std::numeric_limits<float>::quiet_NaN();
     auto zero_division = divide(Tensor<float>({2}, {1.0f, -1.0f}), 0.0f);
     assert(std::isinf(zero_division.at({0})) &&
