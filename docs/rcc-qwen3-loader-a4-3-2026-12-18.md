@@ -82,7 +82,8 @@ Fixtures sintéticos cubren:
 - Claves JSON duplicadas y UTF-8 inválido.
 - Dtype y campos de descriptor desconocidos.
 - Metadatos no-string.
-- Configuración sintética Qwen3, head_dim derivado y formas Q/K/MLP.
+- Configuración sintética Qwen3, head_dim derivado, límites de seguridad y formas Q/K/MLP.
+- Modo CLI para validar el `config.json` oficial sin descargar los pesos.
 - Rechazo de arquitectura incorrecta.
 
 La suite permite validar el contrato sintético, el config oficial y, más adelante, el checkpoint real:
