@@ -64,10 +64,9 @@ int main() {
     Tensor<double> largest_representable_below_i64({1}, {
         std::nextafter(int64_upper, 0.0)});
     const auto valid_i64 = largest_representable_below_i64.astype<std::int64_t>();
-    assert(valid_i64.at({0}) == std::numeric_limits<std::int64_t>::max() -
-           (std::numeric_limits<std::int64_t>::max() % 1024) + 1023 ||
-           valid_i64.at({0}) < 0); // Range acceptance is the contract; value is checked below.
-    assert(valid_i64.at({0}) > 0);
+    assert(valid_i64.at({0}) ==
+           static_cast<std::int64_t>(
+               std::nextafter(int64_upper, 0.0)));
 
     const double int32_upper = std::ldexp(1.0, 31);
     Tensor<double> int32_upper_valid({1}, {int32_upper - 1.0});
