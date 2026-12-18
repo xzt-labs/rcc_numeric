@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tensor.hpp"
+#include "operations.hpp"
 
 #include <algorithm>
 
