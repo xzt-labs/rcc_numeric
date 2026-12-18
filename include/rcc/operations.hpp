@@ -393,6 +393,30 @@ auto unary_op(const Tensor<T>& input, Op operation)
     }
 
     const auto& layout = detail::TensorAccess<T>::layout(input);
+
+    // A 2D transpose of contiguous storage has unit stride on logical axis 0
+    // and a row-sized stride on axis 1. Traverse it in physical order using
+    // tiles, while keeping the returned tensor contiguous and row-major.
+    if (input.shape().size() == 2 &&
+        input.shape()[0] > 1 && input.shape()[1] > 1 &&
+        layout.strides()[0] == static_cast<std::ptrdiff_t>(sizeof(T)) &&
+        input.shape()[0] <= static_cast<std::size_t>(
+            std::numeric_limits<std::ptrdiff_t>::max()
+        ) / sizeof(T) &&
+        layout.strides()[1] == static_cast<std::ptrdiff_t>(
+            input.shape()[0] * sizeof(T)
+        )) {
+        detail::transposed_contiguous_unary_kernel<>(
+            input.shape()[0],
+            input.shape()[1],
+            static_cast<std::size_t>(layout.offset()),
+            detail::TensorAccess<T>::storage_data(input),
+            result.data_ptr(),
+            operation
+        );
+        return result;
+    }
+
     const auto plan = detail::IterationPlan<1>::make(
         input.shape(),
         std::array<detail::IterationOperand, 1>{{
