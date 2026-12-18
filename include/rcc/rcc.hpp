@@ -11,3 +11,5 @@
 #include "serialization.hpp"
 
 #include "losses.hpp"
+
+#include "tokenizer.hpp"
