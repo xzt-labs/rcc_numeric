@@ -220,6 +220,22 @@ Tensor<Out> binary_op_as(
 
     Tensor<Out> result(output_shape);
 
+    // Fast path: identical shapes and contiguous storage need no index
+    // reconstruction, broadcasting, or per-element bounds checks.
+    if (a.shape() == b.shape() &&
+        a.is_contiguous() && b.is_contiguous()) {
+        const A* a_data = a.data_ptr();
+        const B* b_data = b.data_ptr();
+        Out* out_data = result.data_ptr();
+        for (std::size_t i = 0; i < result.size(); ++i) {
+            out_data[i] = operation(
+                static_cast<Out>(a_data[i]),
+                static_cast<Out>(b_data[i])
+            );
+        }
+        return result;
+    }
+
     for (std::size_t i = 0; i < result.size(); ++i) {
         const auto out_index = unravel_index(i, output_shape);
 
@@ -276,6 +292,18 @@ Tensor<Out> scalar_op_as(
     Tensor<Out> result(tensor.shape());
     const Out converted_scalar = static_cast<Out>(scalar);
 
+    // Fast path for contiguous tensors. Keep the indexed fallback for views.
+    if (tensor.is_contiguous()) {
+        const T* input_data = tensor.data_ptr();
+        Out* output_data = result.data_ptr();
+        for (std::size_t i = 0; i < tensor.size(); ++i) {
+            output_data[i] = operation(
+                static_cast<Out>(input_data[i]), converted_scalar
+            );
+        }
+        return result;
+    }
+
     for (std::size_t i = 0; i < tensor.size(); ++i) {
         const auto index = unravel_index(i, tensor.shape());
         const Out value = static_cast<Out>(tensor.at(index));
@@ -331,6 +359,17 @@ auto unary_op(const Tensor<T>& input, Op operation)
     using Out = unary_dtype_t<T>;
 
     Tensor<Out> result(input.shape());
+
+    // Fast path for contiguous storage; non-contiguous views retain the
+    // stride-aware indexed implementation below.
+    if (input.is_contiguous()) {
+        const T* input_data = input.data_ptr();
+        Out* output_data = result.data_ptr();
+        for (std::size_t i = 0; i < input.size(); ++i) {
+            output_data[i] = operation(static_cast<Out>(input_data[i]));
+        }
+        return result;
+    }
 
     for (std::size_t i = 0; i < input.size(); ++i) {
         const auto index = unravel_index(i, input.shape());
