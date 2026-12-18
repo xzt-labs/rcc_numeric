@@ -222,11 +222,18 @@ Tensor<Out> binary_op_as(
         a.shape(), b.shape()
     );
 
-    Tensor<Out> result(output_shape);
+    const bool preserve_fortran_order =
+        output_shape.size() == 2 &&
+        a.shape() == output_shape && b.shape() == output_shape &&
+        a.is_fortran_contiguous() && b.is_fortran_contiguous() &&
+        !a.is_contiguous() && !b.is_contiguous();
+
+    Tensor<Out> result = preserve_fortran_order
+        ? detail::TensorAccess<Out>::make_fortran_contiguous(output_shape)
+        : Tensor<Out>(output_shape);
     const std::size_t output_size = result.size();
 
-    // Fast path: identical shapes and contiguous storage need no index
-    // reconstruction, broadcasting, or per-element bounds checks.
+    // Same-layout contiguous inputs use a single linear pass.
     if (a.shape() == b.shape() &&
         a.is_contiguous() && b.is_contiguous()) {
         const A* a_data = a.data_ptr();
@@ -254,11 +261,20 @@ Tensor<Out> binary_op_as(
 
     const A* a_storage = detail::TensorAccess<A>::storage_data(a);
     const B* b_storage = detail::TensorAccess<B>::storage_data(b);
-    Out* out_data = result.data_ptr();
+    Out* out_data = preserve_fortran_order
+        ? detail::TensorAccess<Out>::storage_data(result)
+        : result.data_ptr();
 
-    detail::strided_binary_kernel<Out>(
-        plan, a_storage, b_storage, out_data, operation
-    );
+    if (output_shape.size() == 2) {
+        detail::matrix_binary_kernel<Out>(
+            plan, a_storage, b_storage, out_data,
+            preserve_fortran_order, operation
+        );
+    } else {
+        detail::strided_binary_kernel<Out>(
+            plan, a_storage, b_storage, out_data, operation
+        );
+    }
 
     return result;
 }
@@ -301,19 +317,27 @@ Tensor<Out> scalar_op_as(
     Scalar scalar,
     Op operation
 ) {
-    Tensor<Out> result(tensor.shape());
     const std::size_t element_count = tensor.size();
     const Out converted_scalar = static_cast<Out>(scalar);
+    const bool preserve_fortran_order =
+        tensor.is_fortran_contiguous() && !tensor.is_contiguous();
 
-    // Fast path for contiguous tensors. Keep the indexed fallback for views.
-    if (tensor.is_contiguous()) {
-        const T* input_data = tensor.data_ptr();
-        Out* output_data = result.data_ptr();
-        for (std::size_t i = 0; i < element_count; ++i) {
-            output_data[i] = operation(
-                static_cast<Out>(input_data[i]), converted_scalar
+    Tensor<Out> result = preserve_fortran_order
+        ? detail::TensorAccess<Out>::make_fortran_contiguous(tensor.shape())
+        : Tensor<Out>(tensor.shape());
+
+    if (tensor.is_contiguous() || preserve_fortran_order) {
+        const T* input_data = detail::TensorAccess<T>::storage_data(tensor) +
+            static_cast<std::size_t>(
+                detail::TensorAccess<T>::layout(tensor).offset()
             );
-        }
+        Out* output_data = preserve_fortran_order
+            ? detail::TensorAccess<Out>::storage_data(result)
+            : result.data_ptr();
+        detail::contiguous_unary_kernel<Out>(
+            element_count, input_data, output_data,
+            [&](Out value) { return operation(value, converted_scalar); }
+        );
         return result;
     }
 
@@ -379,34 +403,24 @@ auto unary_op(const Tensor<T>& input, Op operation)
     using Out = unary_dtype_t<T>;
 
     const std::size_t element_count = input.size();
+    const bool preserve_fortran_order =
+        input.is_fortran_contiguous() && !input.is_contiguous();
 
-    // Preserve a non-C Fortran-contiguous input's physical iteration order.
-    // This makes sqrt(transpose(C-contiguous)) a sequential read + sequential
-    // write, without a temporary tile or a physical transpose.
-    if (input.is_fortran_contiguous() && !input.is_contiguous()) {
-        Tensor<Out> result =
-            detail::TensorAccess<Out>::make_fortran_contiguous(input.shape());
-        if (element_count == 0) return result;
+    Tensor<Out> result = preserve_fortran_order
+        ? detail::TensorAccess<Out>::make_fortran_contiguous(input.shape())
+        : Tensor<Out>(input.shape());
 
+    // C- and Fortran-contiguous inputs are traversed in their physical order.
+    if (input.is_contiguous() || preserve_fortran_order) {
         const auto& layout = detail::TensorAccess<T>::layout(input);
         const T* input_data = detail::TensorAccess<T>::storage_data(input) +
             static_cast<std::size_t>(layout.offset());
-        Out* output_data = detail::TensorAccess<Out>::storage_data(result);
-        for (std::size_t i = 0; i < element_count; ++i) {
-            output_data[i] = operation(static_cast<Out>(input_data[i]));
-        }
-        return result;
-    }
-
-    Tensor<Out> result(input.shape());
-
-    // C-contiguous inputs retain the existing direct fast path.
-    if (input.is_contiguous()) {
-        const T* input_data = input.data_ptr();
-        Out* output_data = result.data_ptr();
-        for (std::size_t i = 0; i < element_count; ++i) {
-            output_data[i] = operation(static_cast<Out>(input_data[i]));
-        }
+        Out* output_data = preserve_fortran_order
+            ? detail::TensorAccess<Out>::storage_data(result)
+            : result.data_ptr();
+        detail::contiguous_unary_kernel<Out>(
+            element_count, input_data, output_data, operation
+        );
         return result;
     }
 
