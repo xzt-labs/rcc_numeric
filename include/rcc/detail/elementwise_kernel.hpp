@@ -1,6 +1,7 @@
 #pragma once
 
 #include "iteration_plan.hpp"
+#include "sqrt_simd_kernel.hpp"
 
 #include <cstddef>
 #include <type_traits>
@@ -21,6 +22,19 @@ void contiguous_unary_kernel(
     auto&& fn = function;
     for (std::size_t i = 0; i < count; ++i)
         output[i] = fn(static_cast<Out>(input[i]));
+}
+
+// Specialized contiguous unary dispatch for square root. Keeping this
+// overload beside the generic elementwise kernel lets unary_op use one
+// execution entry point while preserving the SIMD implementation.
+template<typename Out, typename Input>
+void contiguous_unary_kernel(
+    std::size_t count,
+    const Input* input,
+    Out* output,
+    SqrtOperation&
+) {
+    contiguous_sqrt_kernel<Out>(count, input, output);
 }
 
 // Rank-2 binary traversal. The inner loop always follows the selected output
