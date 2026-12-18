@@ -108,6 +108,24 @@ int main() {
     assert(std::isnan(nan_addition.at({0})));
     assert(nan_addition.at({1}) == 2.0f);
 
+    // Binary operations over two non-contiguous views must preserve strides.
+    auto transposed_sum = add(transposed, transposed);
+    assert(transposed_sum.shape() == transposed.shape());
+    assert(transposed_sum.is_contiguous());
+    assert(transposed_sum.at({0, 1}) == 8);
+    assert(transposed_sum.at({2, 1}) == 12);
+
+    // Stepped slices exercise positive non-unit strides on both operands.
+    auto stepped_a = a.slice(1, 0, 3, 2);
+    auto stepped_b = a.slice(1, 0, 3, 2);
+    assert(!stepped_a.is_contiguous());
+    auto stepped_sum = add(stepped_a, stepped_b);
+    assert(stepped_sum.shape() == std::vector<std::size_t>({2, 2}));
+    assert(stepped_sum.at({0, 0}) == 2);
+    assert(stepped_sum.at({0, 1}) == 6);
+    assert(stepped_sum.at({1, 0}) == 8);
+    assert(stepped_sum.at({1, 1}) == 12);
+
     std::cout << "BROADCASTING: OK\n";
     std::cout << "OPERACIONES BINARIAS: OK\n";
     std::cout << "OPERACIONES ESCALAR: OK\n";
