@@ -57,6 +57,6 @@ Para cada slice de reduccion:
 - unravel_index rechaza índices lineales fuera de rango y broadcast_index valida rango y compatibilidad.
 - Los tensores vacíos pueden tener dimensiones grandes porque no reservan elementos; no se puede indexar ningún elemento de ellos.
 
-## Validacion pendiente
+## Validacion
 
-Los contratos anteriores deben seguir cubiertos por pruebas de regresion, diferencias finitas y ASan/UBSan. La existencia del contrato no implica que la implementacion haya sido validada en todos los compiladores objetivo. El workflow remoto actual ha devuelto fallos de jobs sin pasos ni logs disponibles; por tanto, no se debe interpretar ese estado como una compilacion fallida ni como una compilacion superada.
+La política de NaN de min/max forma parte del contrato y está cubierta por pruebas globales y por eje. La aceptación de ejecución se determina por los resultados CI y las pruebas locales del HEAD concreto; la existencia del contrato por sí sola no demuestra cobertura exhaustiva.
