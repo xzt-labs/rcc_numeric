@@ -320,6 +320,24 @@ auto stddev(const Tensor<T>& input, std::ptrdiff_t axis) {
 }
 
 template<typename T>
+T reduction_min_value(T left, T right) {
+    if constexpr (std::is_floating_point_v<T>) {
+        if (std::isnan(left) || std::isnan(right))
+            return std::numeric_limits<T>::quiet_NaN();
+    }
+    return std::min(left, right);
+}
+
+template<typename T>
+T reduction_max_value(T left, T right) {
+    if constexpr (std::is_floating_point_v<T>) {
+        if (std::isnan(left) || std::isnan(right))
+            return std::numeric_limits<T>::quiet_NaN();
+    }
+    return std::max(left, right);
+}
+
+template<typename T>
 Tensor<T> min(const Tensor<T>& input) {
     if (input.size() == 0)
         throw std::domain_error("min de un tensor vacio no definido");
@@ -327,7 +345,7 @@ Tensor<T> min(const Tensor<T>& input) {
     T value = input.at(unravel_index(0, input.shape()));
     for (std::size_t i = 1; i < input.size(); ++i) {
         const auto index = unravel_index(i, input.shape());
-        value = std::min(value, input.at(index));
+        value = reduction_min_value(value, input.at(index));
     }
     result.at({}) = value;
     return result;
@@ -341,7 +359,7 @@ Tensor<T> max(const Tensor<T>& input) {
     T value = input.at(unravel_index(0, input.shape()));
     for (std::size_t i = 1; i < input.size(); ++i) {
         const auto index = unravel_index(i, input.shape());
-        value = std::max(value, input.at(index));
+        value = reduction_max_value(value, input.at(index));
     }
     result.at({}) = value;
     return result;
@@ -391,7 +409,7 @@ template<typename T>
 Tensor<T> min(const Tensor<T>& input, std::ptrdiff_t axis) {
     return reduce_extreme(
         input, axis,
-        [](T a, T b) { return std::min(a, b); },
+        [](T a, T b) { return reduction_min_value(a, b); },
         "min de un eje vacio no definido"
     );
 }
@@ -400,7 +418,7 @@ template<typename T>
 Tensor<T> max(const Tensor<T>& input, std::ptrdiff_t axis) {
     return reduce_extreme(
         input, axis,
-        [](T a, T b) { return std::max(a, b); },
+        [](T a, T b) { return reduction_max_value(a, b); },
         "max de un eje vacio no definido"
     );
 }
