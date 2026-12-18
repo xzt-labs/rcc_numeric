@@ -1,6 +1,6 @@
 # RCC-PY2CPP-001 — A4.3: lector Safetensors y mapa Qwen3-0.6B
 
-**Estado:** implementación inicial incorporada; compilación y CI pendientes. La validación contra el checkpoint real permanece pendiente de ejecución local.  
+**Estado:** implementación inicial incorporada; suites locales GCC y ASan/UBSan reportadas como satisfactorias por el usuario, y CI GCC/Clang completada correctamente. La validación contra el checkpoint real permanece pendiente de ejecución local.  
 **Modelo:** Qwen/Qwen3-0.6B  
 **Revisión fijada:** \`c1899de289a04d12100db370d81485cdf75e47ca\`  
 **Runtime:** C++17; sin Python, Transformers ni PyTorch.
@@ -117,8 +117,8 @@ La validación de `config.json` no requiere descargar los pesos. La modalidad co
 - [x] Parser y validación de configuración Qwen3.
 - [x] Mapa explícito de nombres y formas de tensores Qwen3.
 - [x] Suite sintética y modalidad de inspección del checkpoint real.
-- [ ] Compilación GCC/Clang y CMake en CI.
-- [ ] ASan/UBSan.
+- [x] Compilación GCC/Clang y CMake en CI (commit `cd880f1`, workflows `C++ CI` y `RCC C++ validation`: success).
+- [x] Suites locales y ASan/UBSan (resultado comunicado por el usuario).
 - [ ] Inspección satisfactoria del header real de Qwen3-0.6B.
 - [ ] Validación de los 310 tensores contra el checkpoint real.
 - [ ] Comparación de muestras BF16 decodificadas contra el oráculo oficial.
