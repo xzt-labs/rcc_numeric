@@ -38,6 +38,7 @@ void strided_unary_kernel(
     Out* output,
     Function&& function
 ) {
+    auto&& fn = function;
     plan.for_each([&](std::size_t linear, const auto& offsets) {
         const auto value = static_cast<Out>(
             input_storage[static_cast<std::size_t>(offsets[0])]
