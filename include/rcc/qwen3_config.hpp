@@ -7,6 +7,7 @@
 #include <iterator>
 #include <limits>
 #include <cstdint>
+#include <cmath>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -88,13 +89,15 @@ struct Qwen3Config {
             num_key_value_heads == 0 || max_position_embeddings == 0)
             throw std::invalid_argument("Qwen3 dimensions must be positive");
         if (hidden_size % num_attention_heads != 0 ||
+            head_dim != hidden_size / num_attention_heads ||
             num_attention_heads % num_key_value_heads != 0)
             throw std::invalid_argument("Qwen3 GQA dimensions are incompatible");
         if (bos_token_id < 0 || eos_token_id < 0 ||
             static_cast<std::uint64_t>(bos_token_id) >= vocab_size ||
             static_cast<std::uint64_t>(eos_token_id) >= vocab_size)
             throw std::invalid_argument("Qwen3 BOS/EOS token IDs are outside vocabulary");
-        if (!(rms_norm_eps > 0.0) || !(rope_theta > 0.0))
+        if (!std::isfinite(rms_norm_eps) || !std::isfinite(rope_theta) ||
+            !(rms_norm_eps > 0.0) || !(rope_theta > 0.0))
             throw std::invalid_argument("Qwen3 normalization/RoPE parameters must be positive");
         if (!tie_word_embeddings || attention_bias || !use_cache)
             throw std::invalid_argument("Qwen3 config flags differ from the pinned reference contract");
@@ -103,9 +106,13 @@ struct Qwen3Config {
 private:
     static std::size_t size_field(const json::Value& root, const std::string& key) {
         const auto value = root.at(key).as_integer();
-        if (value <= 0 || static_cast<std::uint64_t>(value) >
-                std::numeric_limits<std::size_t>::max())
+        if (value <= 0)
             throw std::invalid_argument("Invalid positive Qwen3 dimension: " + key);
+        if constexpr (sizeof(std::size_t) < sizeof(std::uint64_t)) {
+            if (static_cast<std::uint64_t>(value) >
+                std::numeric_limits<std::size_t>::max())
+                throw std::overflow_error("Qwen3 dimension exceeds size_t: " + key);
+        }
         return static_cast<std::size_t>(value);
     }
 };
