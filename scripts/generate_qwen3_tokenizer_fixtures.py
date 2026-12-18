@@ -16,7 +16,9 @@ from typing import Any
 
 
 MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
-EXPECTED_VOCAB_SIZE = 151936
+EXPECTED_BASE_VOCAB_SIZE = 151643
+EXPECTED_TOTAL_VOCAB_SIZE = 151669
+MODEL_EMBEDDING_ROWS = 151936
 TOKENIZER_JSON_SHA256 = "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
 EXPECTED_SPECIAL_IDS = {
     "<|endoftext|>": 151643,
@@ -79,12 +81,17 @@ def load_tokenizer(model_dir: Path) -> tuple[Any, dict[str, str]]:
         raise SystemExit("Se requiere el tokenizer fast basado en tokenizer.json.")
     if getattr(tokenizer, "add_bos_token", False):
         raise SystemExit("El tokenizer local inserta BOS; se esperaba add_bos_token=false.")
-    # vocab_size excludes added tokens in Transformers; len(tokenizer) includes them.
-    actual_vocab_size = len(tokenizer)
-    if actual_vocab_size != EXPECTED_VOCAB_SIZE:
+    # The model embedding matrix has 151936 rows; the tokenizer itself has
+    # 151643 base entries plus 26 added tokens (151669 total).
+    if tokenizer.vocab_size != EXPECTED_BASE_VOCAB_SIZE:
         raise SystemExit(
-            f"Vocabulario total inesperado: {actual_vocab_size}; "
-            f"se esperaba {EXPECTED_VOCAB_SIZE}."
+            f"Vocabulario base inesperado: {tokenizer.vocab_size}; "
+            f"se esperaba {EXPECTED_BASE_VOCAB_SIZE}."
+        )
+    if len(tokenizer) != EXPECTED_TOTAL_VOCAB_SIZE:
+        raise SystemExit(
+            f"Vocabulario total inesperado: {len(tokenizer)}; "
+            f"se esperaba {EXPECTED_TOTAL_VOCAB_SIZE}."
         )
 
     for token, expected_id in EXPECTED_SPECIAL_IDS.items():
@@ -125,6 +132,14 @@ def build_fixture(tokenizer: Any, versions: dict[str, str]) -> dict[str, Any]:
     if by_id["normalization_nfc"]["input_ids"] != by_id["normalization_nfd"]["input_ids"]:
         raise SystemExit("NFC y NFD no producen los mismos IDs; revisar el normalizador de referencia.")
 
+    all_special_ids = {}
+    for token in tokenizer.all_special_tokens:
+        token_id = tokenizer.convert_tokens_to_ids(token)
+        encoded = tokenizer.encode(token, add_special_tokens=False)
+        if encoded != [token_id]:
+            raise SystemExit(f"Token especial no indivisible: {token!r}")
+        all_special_ids[token] = token_id
+
     for token, expected_id in EXPECTED_SPECIAL_IDS.items():
         case_id = {
             "<|endoftext|>": "special_endoftext",
@@ -147,8 +162,10 @@ def build_fixture(tokenizer: Any, versions: dict[str, str]) -> dict[str, Any]:
             "skip_special_tokens": False,
             "clean_up_tokenization_spaces": False,
         },
-        "expected_vocab_size": EXPECTED_VOCAB_SIZE,
-        "expected_special_ids": EXPECTED_SPECIAL_IDS,
+        "expected_base_vocab_size": EXPECTED_BASE_VOCAB_SIZE,
+        "expected_total_tokenizer_size": EXPECTED_TOTAL_VOCAB_SIZE,
+        "model_embedding_rows": MODEL_EMBEDDING_ROWS,
+        "expected_special_ids": all_special_ids,
         "cases": cases,
     }
 
