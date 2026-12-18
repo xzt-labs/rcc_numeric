@@ -20,7 +20,7 @@ EXPECTED_BASE_VOCAB_SIZE = 151643
 EXPECTED_TOTAL_VOCAB_SIZE = 151669
 MODEL_EMBEDDING_ROWS = 151936
 TOKENIZER_JSON_SHA256 = "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
-EXPECTED_SPECIAL_IDS = {
+EXPECTED_ADDED_TOKEN_IDS = {
     "<|endoftext|>": 151643,
     "<|im_start|>": 151644,
     "<|im_end|>": 151645,
@@ -94,11 +94,11 @@ def load_tokenizer(model_dir: Path) -> tuple[Any, dict[str, str]]:
             f"se esperaba {EXPECTED_TOTAL_VOCAB_SIZE}."
         )
 
-    for token, expected_id in EXPECTED_SPECIAL_IDS.items():
+    for token, expected_id in EXPECTED_ADDED_TOKEN_IDS.items():
         actual_id = tokenizer.convert_tokens_to_ids(token)
         if actual_id != expected_id:
             raise SystemExit(
-                f"ID especial incorrecto para {token!r}: {actual_id}; "
+                f"ID de AddedToken incorrecto para {token!r}: {actual_id}; "
                 f"se esperaba {expected_id}."
             )
 
@@ -166,7 +166,7 @@ def build_fixture(tokenizer: Any, versions: dict[str, str]) -> dict[str, Any]:
             ),
         })
 
-    for token, expected_id in EXPECTED_SPECIAL_IDS.items():
+    for token, expected_id in EXPECTED_ADDED_TOKEN_IDS.items():
         case_id = {
             "<|endoftext|>": "special_endoftext",
             "<|im_start|>": "special_im_start",
@@ -175,7 +175,7 @@ def build_fixture(tokenizer: Any, versions: dict[str, str]) -> dict[str, Any]:
             "</think>": "special_end_think",
         }[token]
         if by_id[case_id]["input_ids"] != [expected_id]:
-            raise SystemExit(f"El token especial {token!r} no se codificó como un único ID.")
+            raise SystemExit(f"El AddedToken {token!r} no se codificó como un único ID.")
 
     return {
         "schema": "rcc-tokenizer-fixtures-v1",
