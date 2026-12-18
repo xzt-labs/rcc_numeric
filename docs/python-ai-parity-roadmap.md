@@ -1,3 +1,5 @@
+> **HISTORICAL / SUPERSEDED:** This document describes an earlier objective that included a Python API, bindings and wheels. That is not the active RCC objective. The current project targets a C++ AI engine only; Python libraries are external references and optional development-time validation tools, not runtime dependencies. Follow [the active C++ AI engine scope](ai-engine-scope.md) and [the A2 capability assessment](rcc-cpp-ai-capability-assessment-a2.md) for current decisions.
+
 # RCC — Hoja de ruta de implementación hasta una API Python para IA
 
 **Rama de desarrollo:** `codex/ai-engine-core`  
