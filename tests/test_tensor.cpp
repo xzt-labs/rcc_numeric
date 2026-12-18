@@ -117,11 +117,12 @@ int main() {
     empty_plan.for_each([&](std::size_t, const auto&) { ++empty_visits; });
     assert(empty_visits == 0);
 
+    rcc::detail::TensorLayout incompatible_plan_layout({4}, {4}, 0);
     bool plan_shape_rejected = false;
     try {
         (void)IterationPlan<1>::make(
             {2, 3}, std::array<IterationOperand, 1>{{
-                {&plan_row, sizeof(float)}
+                {&incompatible_plan_layout, sizeof(float)}
             }}
         );
     } catch (const std::invalid_argument&) {
