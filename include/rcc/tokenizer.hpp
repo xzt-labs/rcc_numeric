@@ -4,6 +4,7 @@
 #include <unicode/regex.h>
 #include <unicode/unistr.h>
 #include <unicode/utf8.h>
+#include <unicode/utf16.h>
 
 #include <algorithm>
 #include <array>
@@ -370,6 +371,7 @@ public:
         std::vector<std::pair<std::string, std::string>> merges;
         std::string line;
         while (std::getline(merges_file, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
             if (line.empty() || line[0] == '#') continue;
             const auto separator = line.find(' ');
             if (separator == std::string::npos ||
