@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Install ICU development files
+        run: sudo apt-get update && sudo apt-get install --yes libicu-dev pkg-config
       - name: Check public header self-containment
         run: sh tests/check_headers.sh
       - name: Compile and run all test suites
@@ -43,10 +45,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Install Clang
+      - name: Install Clang and ICU
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang
+          sudo apt-get install --yes clang libicu-dev pkg-config
       - name: Check public headers with Clang
         run: CXX=clang++ sh tests/check_headers.sh
       - name: Compile and run all suites with Clang
@@ -63,6 +65,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Install ICU development files
+        run: sudo apt-get update && sudo apt-get install --yes libicu-dev pkg-config
       - name: Compile and run core suites with AddressSanitizer and UBSan
         shell: bash
         run: |
@@ -88,12 +92,18 @@ jobs:
             tests/test_modules.cpp \
             tests/test_runtime.cpp \
             tests/test_data.cpp \
-            tests/test_sampling.cpp
+            tests/test_sampling.cpp \
+            tests/test_tokenizer.cpp
           do
             name="$(basename "${source%.cpp}")"
             echo "===== SANITIZERS: ${name} ====="
+            ICU_FLAGS=""
+            if [ "$name" = test_tokenizer ]; then
+              ICU_FLAGS="$(pkg-config --cflags --libs icu-i18n)"
+            fi
+            # shellcheck disable=SC2086
             g++ -std=c++17 -Wall -Wextra -Wpedantic \
               -fsanitize=address,undefined -fno-omit-frame-pointer -g \
-              -I include "$source" -o "/tmp/${name}_sanitized"
+              -I include $ICU_FLAGS "$source" -o "/tmp/${name}_sanitized"
             "/tmp/${name}_sanitized"
           done
