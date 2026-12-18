@@ -77,30 +77,30 @@ int main() {
 
     // Fortran-order unary output: non-square transpose preserves physical
     // traversal order and can be materialized as C-contiguous on demand.
-    std::vector<float> tile_values(37 * 41);
-    for (std::size_t i = 0; i < tile_values.size(); ++i)
-        tile_values[i] = static_cast<float>(i + 1);
-    Tensor<float> tile_source({37, 41}, std::move(tile_values));
-    const auto tile_view = tile_source.transpose();
-    const auto tile_result = sqrt(tile_view);
-    assert(tile_result.shape() == std::vector<std::size_t>({41, 37}));
-    assert(tile_result.is_fortran_contiguous());
-    assert(!tile_result.is_contiguous());
-    assert(std::abs(tile_result.at({0, 0}) - 1.0f) < 1e-6f);
+    std::vector<float> fortran_values(37 * 41);
+    for (std::size_t i = 0; i < fortran_values.size(); ++i)
+        fortran_values[i] = static_cast<float>(i + 1);
+    Tensor<float> fortran_source({37, 41}, std::move(fortran_values));
+    const auto fortran_view = fortran_source.transpose();
+    const auto fortran_result = sqrt(fortran_view);
+    assert(fortran_result.shape() == std::vector<std::size_t>({41, 37}));
+    assert(fortran_result.is_fortran_contiguous());
+    assert(!fortran_result.is_contiguous());
+    assert(std::abs(fortran_result.at({0, 0}) - 1.0f) < 1e-6f);
     assert(std::abs(
-        tile_result.at({17, 23}) -
-        std::sqrt(tile_source.at({23, 17}))
+        fortran_result.at({17, 23}) -
+        std::sqrt(fortran_source.at({23, 17}))
     ) < 1e-6f);
     assert(std::abs(
-        tile_result.at({40, 36}) -
-        std::sqrt(tile_source.at({36, 40}))
+        fortran_result.at({40, 36}) -
+        std::sqrt(fortran_source.at({36, 40}))
     ) < 1e-6f);
-    auto tile_c_result = tile_result.contiguous();
-    assert(tile_c_result.is_contiguous());
-    assert(tile_c_result.at({17, 23}) == tile_result.at({17, 23}));
+    auto c_order_result = fortran_result.contiguous();
+    assert(c_order_result.is_contiguous());
+    assert(c_order_result.at({17, 23}) == fortran_result.at({17, 23}));
     bool fortran_data_ptr_rejected = false;
     try {
-        (void)tile_result.data_ptr();
+        (void)fortran_result.data_ptr();
     } catch (const std::logic_error&) {
         fortran_data_ptr_rejected = true;
     }
