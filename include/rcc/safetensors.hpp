@@ -132,6 +132,11 @@ public:
             const auto& descriptor = entry.second;
             if (!descriptor.is_object())
                 throw std::invalid_argument("Safetensors tensor descriptor must be an object");
+            for (const auto& field : descriptor.as_object()) {
+                if (field.first != "dtype" && field.first != "shape" &&
+                    field.first != "data_offsets")
+                    throw std::invalid_argument("Unknown Safetensors tensor descriptor field: " + field.first);
+            }
             const auto& dtype_value = descriptor.at("dtype");
             const auto& shape_value = descriptor.at("shape");
             const auto& offsets_value = descriptor.at("data_offsets");
