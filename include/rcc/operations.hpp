@@ -378,12 +378,29 @@ auto unary_op(const Tensor<T>& input, Op operation)
     -> Tensor<unary_dtype_t<T>> {
     using Out = unary_dtype_t<T>;
 
-    Tensor<Out> result(input.shape());
     const std::size_t element_count = input.size();
 
-    // Fast path for contiguous storage. Non-contiguous 2D transposes of
-    // contiguous storage use a tiled physical-order kernel; other layouts
-    // use the general stride-aware IterationPlan fallback below.
+    // Preserve a non-C Fortran-contiguous input's physical iteration order.
+    // This makes sqrt(transpose(C-contiguous)) a sequential read + sequential
+    // write, without a temporary tile or a physical transpose.
+    if (input.is_fortran_contiguous() && !input.is_contiguous()) {
+        Tensor<Out> result =
+            detail::TensorAccess<Out>::make_fortran_contiguous(input.shape());
+        if (element_count == 0) return result;
+
+        const auto& layout = detail::TensorAccess<T>::layout(input);
+        const T* input_data = detail::TensorAccess<T>::storage_data(input) +
+            static_cast<std::size_t>(layout.offset());
+        Out* output_data = detail::TensorAccess<Out>::storage_data(result);
+        for (std::size_t i = 0; i < element_count; ++i) {
+            output_data[i] = operation(static_cast<Out>(input_data[i]));
+        }
+        return result;
+    }
+
+    Tensor<Out> result(input.shape());
+
+    // C-contiguous inputs retain the existing direct fast path.
     if (input.is_contiguous()) {
         const T* input_data = input.data_ptr();
         Out* output_data = result.data_ptr();
@@ -393,30 +410,6 @@ auto unary_op(const Tensor<T>& input, Op operation)
         return result;
     }
 
-    const auto& layout = detail::TensorAccess<T>::layout(input);
-
-    // A 2D transpose of contiguous storage has unit stride on logical axis 0
-    // and a row-sized stride on axis 1. Traverse it in physical order using
-    // tiles, while keeping the returned tensor contiguous and row-major.
-    if (input.shape().size() == 2 &&
-        input.shape()[0] > 1 && input.shape()[1] > 1 &&
-        layout.strides()[0] == static_cast<std::ptrdiff_t>(sizeof(T)) &&
-        input.shape()[0] <= static_cast<std::size_t>(
-            std::numeric_limits<std::ptrdiff_t>::max()
-        ) / sizeof(T) &&
-        layout.strides()[1] == static_cast<std::ptrdiff_t>(
-            input.shape()[0] * sizeof(T)
-        )) {
-        detail::transposed_contiguous_unary_kernel<>(
-            input.shape()[0],
-            input.shape()[1],
-            static_cast<std::size_t>(layout.offset()),
-            detail::TensorAccess<T>::storage_data(input),
-            result.data_ptr(),
-            operation
-        );
-        return result;
-    }
 
     const auto plan = detail::IterationPlan<1>::make(
         input.shape(),
