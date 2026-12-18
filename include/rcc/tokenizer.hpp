@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -293,10 +294,6 @@ public:
             icu::UnicodeString::fromUTF8(pattern), 0, status));
         if (U_FAILURE(status) || !pretokenizer_)
             throw std::runtime_error("No se pudo compilar regex Unicode Qwen3");
-        std::sort(special_order_.begin(), special_order_.end(),
-                  [](const auto& a, const auto& b) {
-                      return a.size() > b.size();
-                  });
         for (const auto& item : special_tokens_) special_order_.push_back(item.first);
         std::sort(special_order_.begin(), special_order_.end(),
                   [](const auto& a, const auto& b) {
@@ -431,12 +428,6 @@ private:
         icu::UnicodeString normalized;
         normalizer_->normalize(input, normalized, status);
         if (U_FAILURE(status)) throw std::runtime_error("Error de normalizacion NFC");
-        const std::string normalized_utf8 = [&] {
-            std::string result;
-            normalized.toUTF8String(result);
-            return result;
-        }();
-
         status = U_ZERO_ERROR;
         std::unique_ptr<icu::RegexMatcher> matcher(
             pretokenizer_->matcher(normalized, status));
@@ -467,7 +458,6 @@ private:
             tail.toUTF8String(tail_utf8);
             encode_pretoken(tail_utf8, ids);
         }
-        (void)normalized_utf8;
     }
 
     void encode_pretoken(const std::string& text,
