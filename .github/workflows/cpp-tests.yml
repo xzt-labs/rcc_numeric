@@ -7,12 +7,14 @@ on:
       - codex/swapaxes-moveaxis
       - codex/tensor-memory-safety
       - codex/ai-engine-core
+      - codex/**
   pull_request:
     branches:
       - main
       - codex/swapaxes-moveaxis
       - codex/tensor-memory-safety
       - codex/ai-engine-core
+      - codex/**
 
 permissions:
   contents: read
