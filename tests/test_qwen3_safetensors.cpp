@@ -248,7 +248,7 @@ int main(int argc, char** argv) {
                   << " heads=" << real_config.num_attention_heads
                   << " kv_heads=" << real_config.num_key_value_heads
                   << " head_dim=" << real_config.head_dim
-                  << " expected_tensors=" << real_specs.size() - 1 << '\\n';
+                  << " expected_tensors=" << real_specs.size() - 1 << '\n';
     } else if (argc == 3) {
         const auto real_config = model::Qwen3Config::from_file(argv[1]);
         const io::SafeTensorFile real_file(argv[2]);
@@ -257,7 +257,7 @@ int main(int argc, char** argv) {
                   << real_file.tensors().size()
                   << " required=" << report.required_tensors
                   << " optional=" << report.optional_tensors_present
-                  << " weight_bytes=" << report.total_weight_bytes << '\\n';
+                  << " weight_bytes=" << report.total_weight_bytes << '\n';
     } else if (argc != 1) {
         throw std::invalid_argument("usage: test_qwen3_safetensors [config.json [model.safetensors]]");
     }
