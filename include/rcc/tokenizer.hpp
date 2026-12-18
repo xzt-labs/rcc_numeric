@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <sstream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -236,23 +237,71 @@ public:
     using Vocab = std::map<std::string, std::int32_t>;
     using SpecialTokens = std::map<std::string, std::int32_t>;
 
+    struct AddedTokenSpec {
+        std::int32_t id = -1;
+        bool special = false;
+        bool normalized = false;
+        bool lstrip = false;
+        bool rstrip = false;
+        bool single_word = false;
+    };
+    using AddedTokens = std::map<std::string, AddedTokenSpec>;
+
+    static AddedTokens qwen3_default_added_tokens() {
+        const std::vector<std::pair<std::string, std::int32_t>> entries{
+            {"<|endoftext|>", 151643}, {"<|im_start|>", 151644},
+            {"<|im_end|>", 151645}, {"<|object_ref_start|>", 151646},
+            {"<|object_ref_end|>", 151647}, {"<|box_start|>", 151648},
+            {"<|box_end|>", 151649}, {"<|quad_start|>", 151650},
+            {"<|quad_end|>", 151651}, {"<|vision_start|>", 151652},
+            {"<|vision_end|>", 151653}, {"<|vision_pad|>", 151654},
+            {"<|image_pad|>", 151655}, {"<|video_pad|>", 151656},
+            {"<tool_call>", 151657}, {"</tool_call>", 151658},
+            {"<|fim_prefix|>", 151659}, {"<|fim_middle|>", 151660},
+            {"<|fim_suffix|>", 151661}, {"<|fim_pad|>", 151662},
+            {"<|repo_name|>", 151663}, {"<|file_sep|>", 151664},
+            {"<tool_response>", 151665}, {"</tool_response>", 151666},
+            {"<think>", 151667}, {"</think>", 151668}
+        };
+        AddedTokens result;
+        for (const auto& entry : entries) {
+            const bool special = entry.second <= 151656;
+            result.emplace(entry.first, AddedTokenSpec{entry.second, special, false, false, false, false});
+        }
+        return result;
+    }
+
     Qwen3Tokenizer(Vocab vocab,
                    std::vector<std::pair<std::string, std::string>> merges,
                    SpecialTokens special_tokens)
-        : vocab_(std::move(vocab)), special_tokens_(std::move(special_tokens)) {
+        : Qwen3Tokenizer(std::move(vocab), std::move(merges),
+              [&special_tokens] {
+                  AddedTokens added;
+                  for (const auto& item : special_tokens)
+                      added.emplace(item.first, AddedTokenSpec{item.second, true, false, false, false, false});
+                  return added;
+              }()) {}
+
+    Qwen3Tokenizer(Vocab vocab,
+                   std::vector<std::pair<std::string, std::string>> merges,
+                   AddedTokens added_tokens)
+        : vocab_(std::move(vocab)), added_tokens_(std::move(added_tokens)) {
         if (vocab_.empty()) throw std::invalid_argument("Vocabulario vacio");
         std::int32_t max_id = -1;
         for (const auto& item : vocab_) {
             if (item.second < 0) throw std::invalid_argument("ID negativo en vocabulario");
             max_id = std::max(max_id, item.second);
         }
-        for (const auto& item : special_tokens_) {
-            if (item.first.empty() || item.second < 0)
-                throw std::invalid_argument("Token especial invalido");
+        for (const auto& item : added_tokens_) {
+            const auto& spec = item.second;
+            if (item.first.empty() || spec.id < 0)
+                throw std::invalid_argument("Added token invalido");
+            if (spec.normalized || spec.lstrip || spec.rstrip || spec.single_word)
+                throw std::invalid_argument("AddedToken flags no soportados por este contrato Qwen3");
             const auto found = vocab_.find(item.first);
-            if (found != vocab_.end() && found->second != item.second)
-                throw std::invalid_argument("Colision entre token normal y especial");
-            max_id = std::max(max_id, item.second);
+            if (found != vocab_.end() && found->second != spec.id)
+                throw std::invalid_argument("Colision entre token normal y added token");
+            max_id = std::max(max_id, spec.id);
         }
         id_to_token_.resize(static_cast<std::size_t>(max_id) + 1);
         for (const auto& item : vocab_) {
@@ -261,12 +310,17 @@ public:
                 throw std::invalid_argument("IDs duplicados en vocabulario");
             slot = item.first;
         }
-        for (const auto& item : special_tokens_) {
-            auto& slot = id_to_token_[static_cast<std::size_t>(item.second)];
+        std::set<std::int32_t> added_ids;
+        for (const auto& item : added_tokens_) {
+            const auto id = item.second.id;
+            auto& slot = id_to_token_[static_cast<std::size_t>(id)];
             if (!slot.empty() && slot != item.first)
-                throw std::invalid_argument("ID especial duplicado");
+                throw std::invalid_argument("ID de added token duplicado");
+            if (!added_ids.insert(id).second)
+                throw std::invalid_argument("ID de added token duplicado");
             slot = item.first;
-            special_ids_.insert(item.second);
+            added_token_order_.push_back(item.first);
+            if (item.second.special) special_ids_.insert(id);
         }
         for (std::size_t rank = 0; rank < merges.size(); ++rank) {
             const auto& pair = merges[rank];
@@ -294,8 +348,8 @@ public:
             icu::UnicodeString::fromUTF8(pattern), 0, status));
         if (U_FAILURE(status) || !pretokenizer_)
             throw std::runtime_error("No se pudo compilar regex Unicode Qwen3");
-        for (const auto& item : special_tokens_) special_order_.push_back(item.first);
-        std::sort(special_order_.begin(), special_order_.end(),
+        for (const auto& item : added_tokens_) added_token_order_sorted_.push_back(item.first);
+        std::sort(added_token_order_sorted_.begin(), added_token_order_sorted_.end(),
                   [](const auto& a, const auto& b) {
                       return a.size() > b.size();
                   });
@@ -303,7 +357,7 @@ public:
 
     static Qwen3Tokenizer from_files(const std::string& vocab_path,
                                      const std::string& merges_path,
-                                     SpecialTokens special_tokens) {
+                                     AddedTokens added_tokens) {
         std::ifstream vocab_file(vocab_path, std::ios::binary);
         if (!vocab_file) throw std::runtime_error("No se pudo abrir vocab.json");
         const std::string vocab_text(
@@ -326,7 +380,7 @@ public:
         }
         if (!merges_file.eof()) throw std::runtime_error("Error leyendo merges.txt");
         return Qwen3Tokenizer(std::move(vocab), std::move(merges),
-                              std::move(special_tokens));
+                              std::move(added_tokens));
     }
 
     std::vector<std::int32_t> encode(const std::string& text) const {
@@ -335,12 +389,12 @@ public:
         while (cursor < text.size()) {
             std::size_t next = std::string::npos;
             std::string matched;
-            for (const auto& special : special_order_) {
-                const auto position = text.find(special, cursor);
+            for (const auto& added : added_token_order_sorted_) {
+                const auto position = text.find(added, cursor);
                 if (position < next ||
-                    (position == next && special.size() > matched.size())) {
+                    (position == next && added.size() > matched.size())) {
                     next = position;
-                    matched = special;
+                    matched = added;
                 }
             }
             if (next == std::string::npos) {
@@ -348,7 +402,7 @@ public:
                 cursor = text.size();
             } else {
                 if (next > cursor) encode_plain(text.substr(cursor, next - cursor), ids);
-                ids.push_back(special_tokens_.at(matched));
+                ids.push_back(added_tokens_.at(matched).id);
                 cursor = next + matched.size();
             }
         }
@@ -379,17 +433,18 @@ public:
         return replace_invalid_utf8(bytes);
     }
 
-    std::size_t vocab_size() const noexcept { return vocab_.size() + special_tokens_.size(); }
+    std::size_t vocab_size() const noexcept { return vocab_.size() + added_tokens_.size(); }
 
 private:
     Vocab vocab_;
-    SpecialTokens special_tokens_;
+    AddedTokens added_tokens_;
     std::vector<std::string> id_to_token_;
     std::map<std::string, std::size_t> merge_ranks_;
     std::map<std::string, unsigned char> byte_decoder_;
     std::array<std::string, 256> byte_encoder_;
-    std::vector<std::string> special_order_;
-    std::map<std::int32_t, bool> special_ids_;
+    std::vector<std::string> added_token_order_;
+    std::vector<std::string> added_token_order_sorted_;
+    std::set<std::int32_t> special_ids_;
     const icu::Normalizer2* normalizer_ = nullptr;
     std::unique_ptr<icu::RegexPattern> pretokenizer_;
 
