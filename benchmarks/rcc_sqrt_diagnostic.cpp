@@ -14,6 +14,12 @@
 
 using Clock = std::chrono::steady_clock;
 
+// Prevent dead-store elimination without adding a runtime memory pass.
+template<class T>
+inline void keep_memory_writes(const T* pointer) {
+    asm volatile("" : : "r"(pointer) : "memory");
+}
+
 template<class Fn>
 double median_us(Fn&& fn) {
     for (int i = 0; i < 3; ++i) {
@@ -58,6 +64,7 @@ void run(std::size_t rows, std::size_t columns) {
     const double direct_loop = median_us([&] {
         for (std::size_t i = 0; i < count; ++i)
             output[i] = std::sqrt(input[i]);
+        keep_memory_writes(output.data());
         return output[count / 2];
     });
 
@@ -66,11 +73,15 @@ void run(std::size_t rows, std::size_t columns) {
             count, input.data(), output.data(),
             [](T value) { return std::sqrt(value); }
         );
+        keep_memory_writes(output.data());
         return output[count / 2];
     });
 
     const double rcc_total = median_us([&] {
         auto result = rcc::sqrt(transposed);
+        keep_memory_writes(
+            rcc::detail::TensorAccess<T>::storage_data(result)
+        );
         return result.at({columns / 2, rows / 2});
     });
 
