@@ -172,14 +172,6 @@ public:
         }
     }
 
-    AdamState<T> state_dict() const { return {learning_rate_,beta1_,beta2_,epsilon_,step_count_,optim_detail::capture_tensors(first_moment_),optim_detail::capture_tensors(second_moment_)}; }
-    void load_state_dict(const AdamState<T>& st) {
-        if(!(st.learning_rate>T{0})||!std::isfinite(st.learning_rate)||!std::isfinite(st.beta1)||st.beta1<T{0}||st.beta1>=T{1}||!std::isfinite(st.beta2)||st.beta2<T{0}||st.beta2>=T{1}||!(st.epsilon>T{0})||!std::isfinite(st.epsilon))
-            throw std::invalid_argument("Estado Adam invalido");
-        optim_detail::validate_tensor_states(st.first_moment,parameters_); optim_detail::validate_tensor_states(st.second_moment,parameters_);
-        optim_detail::restore_tensors(st.first_moment,first_moment_); optim_detail::restore_tensors(st.second_moment,second_moment_);
-        learning_rate_=st.learning_rate; beta1_=st.beta1; beta2_=st.beta2; epsilon_=st.epsilon; step_count_=st.step_count;
-    }
     SGDState<T> state_dict() const { return {learning_rate_}; }
     void load_state_dict(const SGDState<T>& st) {
         if (!(st.learning_rate > T{0}) || !std::isfinite(st.learning_rate))
@@ -313,6 +305,14 @@ public:
         }
     }
 
+    AdamState<T> state_dict() const { return {learning_rate_,beta1_,beta2_,epsilon_,step_count_,optim_detail::capture_tensors(first_moment_),optim_detail::capture_tensors(second_moment_)}; }
+    void load_state_dict(const AdamState<T>& st) {
+        if(!(st.learning_rate>T{0})||!std::isfinite(st.learning_rate)||!std::isfinite(st.beta1)||st.beta1<T{0}||st.beta1>=T{1}||!std::isfinite(st.beta2)||st.beta2<T{0}||st.beta2>=T{1}||!(st.epsilon>T{0})||!std::isfinite(st.epsilon))
+            throw std::invalid_argument("Estado Adam invalido");
+        optim_detail::validate_tensor_states(st.first_moment,parameters_); optim_detail::validate_tensor_states(st.second_moment,parameters_);
+        optim_detail::restore_tensors(st.first_moment,first_moment_); optim_detail::restore_tensors(st.second_moment,second_moment_);
+        learning_rate_=st.learning_rate; beta1_=st.beta1; beta2_=st.beta2; epsilon_=st.epsilon; step_count_=st.step_count;
+    }
     T learning_rate() const { return learning_rate_; }
     void set_learning_rate(T value) {
         if (!(value > T{0}) || !std::isfinite(value))
