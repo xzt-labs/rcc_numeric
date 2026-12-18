@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
     const std::string invalid_path = "/tmp/rcc_safetensors_invalid.bin";
 
     const std::string valid_header =
-        R"({"__metadata__":{"format":"pt"},"bf":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]},"scalar":{"dtype":"F32","shape":[],"data_offsets":[4,8]}})" + "    ";
+        std::string(R"({"__metadata__":{"format":"pt"},"bf":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]},"scalar":{"dtype":"F32","shape":[],"data_offsets":[4,8]}})") + "    ";
     write_fixture(valid_path, valid_header,
         {0xc0, 0x3f, 0x00, 0xc0, 0x00, 0x00, 0xc0, 0x3f});
 
