@@ -138,8 +138,8 @@ int main(int argc, char** argv) {
       "max_position_embeddings":128,
       "rms_norm_eps":0.000001,
       "rope_theta":1000000,
-      "bos_token_id":151643,
-      "eos_token_id":151645,
+      "bos_token_id":1,
+      "eos_token_id":2,
       "tie_word_embeddings":true,
       "attention_bias":false,
       "use_cache":true
