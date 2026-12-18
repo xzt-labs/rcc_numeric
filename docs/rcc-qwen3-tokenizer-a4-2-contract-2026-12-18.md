@@ -1,6 +1,6 @@
 # RCC-PY2CPP-001 — A4.2: contrato y oráculo del tokenizer Qwen3-0.6B
 
-**Estado:** núcleo C++ inicial incorporado; validación de compilación y paridad diferencial pendientes.  
+**Estado:** núcleo C++ inicial incorporado; CI GCC/Clang/ASan/UBSan y paquete CMake aprobados; paridad diferencial con el tokenizer oficial pendiente.  
 **Modelo:** Qwen/Qwen3-0.6B  
 **Revisión del modelo/tokenizer:** c1899de289a04d12100db370d81485cdf75e47ca  
 **Runtime objetivo:** C++17, sin dependencia de Python.
@@ -100,8 +100,12 @@ La matriz de embedding tiene 151936 filas, pero el tokenizer tiene 151643 entrad
 - [x] El núcleo C++ inicial, el parser de vocab.json/merges.txt y el test unitario están incorporados.
 - [x] El header público se expone desde rcc.hpp; la suite está registrada en CMake y tests/run_all.sh.
 - [x] Se modelan por separado los 26 AddedToken y el flag special (14 true, 12 false).
-- [ ] La suite debe compilarse y ejecutarse con GCC/Clang y sanitizadores.
+- [x] La suite compila y ejecuta con GCC y Clang.
+- [x] GCC estricto, Clang estricto, ASan y UBSan aprobados.
+- [x] Instalación/consumo del paquete CMake y compatibilidad de versión aprobados.
 - [ ] La paridad diferencial contra fixtures oficiales sigue pendiente.
+
+**Evidencia CI:** commit `4b716e990a885ad4f50e3ab25c81a294bc14b5d4`, workflow `RCC C++ validation`: los tres jobs terminaron en éxito. El workflow `C++ CI` también aprobó Debug y Release con CTest.
 
 No se declarará compatibilidad por haber implementado BPE o por pasar únicamente ejemplos ASCII. La fase no se cierra hasta comparar contra fixtures generados desde la revisión fijada.
 
