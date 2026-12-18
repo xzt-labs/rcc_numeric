@@ -279,20 +279,12 @@ public:
         static_assert(is_supported_dtype_v<U>,
                       "astype requiere un dtype RCC soportado");
         Tensor<U> result(layout_.shape());
-        if (size() == 0) return result;
+        const std::size_t count = size();
+        if (count == 0) return result;
 
-        const auto plan = detail::IterationPlan<1>::make(
-            layout_.shape(),
-            std::array<detail::IterationOperand, 1>{{
-                {&layout_, sizeof(T), storage_->size()}
-            }}
-        );
         const T* source_data = storage_->data();
         U* destination_data = result.data_ptr();
-        plan.for_each([&](std::size_t flat, const auto& offsets) {
-            const T source = source_data[
-                static_cast<std::size_t>(offsets[0])
-            ];
+        auto convert_one = [&](std::size_t flat, const T source) {
             if constexpr (std::is_integral_v<U>) {
                 if constexpr (std::is_floating_point_v<T>) {
                     if (!std::isfinite(source))
@@ -340,6 +332,26 @@ public:
             }
 
             destination_data[flat] = static_cast<U>(source);
+        };
+
+        if (is_contiguous()) {
+            const T* source = source_data + layout_.offset();
+            for (std::size_t flat = 0; flat < count; ++flat)
+                convert_one(flat, source[flat]);
+            return result;
+        }
+
+        const auto plan = detail::IterationPlan<1>::make(
+            layout_.shape(),
+            std::array<detail::IterationOperand, 1>{{
+                {&layout_, sizeof(T), storage_->size()}
+            }}
+        );
+        plan.for_each([&](std::size_t flat, const auto& offsets) {
+            convert_one(
+                flat,
+                source_data[static_cast<std::size_t>(offsets[0])]
+            );
         });
         return result;
     }
@@ -441,14 +453,24 @@ public:
     // row-major storage, even when the source is already contiguous.
     Tensor clone() const {
         Tensor result(layout_.shape());
+        const std::size_t count = size();
+        if (count == 0) return result;
+
+        const T* source_data = storage_->data();
+        T* destination_data = result.data_ptr();
+        if (is_contiguous()) {
+            std::copy_n(
+                source_data + layout_.offset(), count, destination_data
+            );
+            return result;
+        }
+
         const auto plan = detail::IterationPlan<1>::make(
             layout_.shape(),
             std::array<detail::IterationOperand, 1>{{
                 {&layout_, sizeof(T), storage_->size()}
             }}
         );
-        const T* source_data = storage_->data();
-        T* destination_data = result.data_ptr();
         plan.for_each([&](std::size_t flat, const auto& offsets) {
             destination_data[flat] = source_data[
                 static_cast<std::size_t>(offsets[0])
