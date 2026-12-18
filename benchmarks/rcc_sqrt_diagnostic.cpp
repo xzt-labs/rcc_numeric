@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <vector>
@@ -40,7 +41,7 @@ void run(std::size_t rows, std::size_t columns) {
     rcc::Tensor<T> matrix({rows, columns}, input);
     const auto transposed = matrix.transpose();
 
-    const double allocation = median_us<T>([&] {
+    const double allocation = median_us([&] {
         auto result = rcc::detail::TensorAccess<T>::make_fortran_contiguous(
             {columns, rows}
         );
@@ -48,19 +49,19 @@ void run(std::size_t rows, std::size_t columns) {
         (void)sink;
     });
 
-    const double direct_loop = median_us<T>([&] {
+    const double direct_loop = median_us([&] {
         for (std::size_t i = 0; i < count; ++i)
             output[i] = std::sqrt(input[i]);
     });
 
-    const double shared_kernel = median_us<T>([&] {
+    const double shared_kernel = median_us([&] {
         rcc::detail::contiguous_unary_kernel<T>(
             count, input.data(), output.data(),
             [](T value) { return std::sqrt(value); }
         );
     });
 
-    const double rcc_total = median_us<T>([&] {
+    const double rcc_total = median_us([&] {
         auto result = rcc::sqrt(transposed);
         volatile T sink = result.at({columns / 2, rows / 2});
         (void)sink;
