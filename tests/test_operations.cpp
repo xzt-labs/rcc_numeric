@@ -5,6 +5,7 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 
 int main() {
     using namespace rcc;
@@ -125,6 +126,31 @@ int main() {
     assert(stepped_sum.at({0, 1}) == 6);
     assert(stepped_sum.at({1, 0}) == 8);
     assert(stepped_sum.at({1, 1}) == 12);
+
+    // Iterator-backed binary path: row broadcasting over a transposed
+    // view, mixed dtypes and a non-zero backing-storage offset.
+    Tensor<double> mixed_row({2}, {100.0, 200.0});
+    auto transposed_broadcast = add(transposed, mixed_row);
+    static_assert(std::is_same_v<decltype(transposed_broadcast), Tensor<double>>);
+    assert(transposed_broadcast.shape() == std::vector<std::size_t>({3, 2}));
+    assert(transposed_broadcast.at({0, 0}) == 101.0);
+    assert(transposed_broadcast.at({0, 1}) == 204.0);
+    assert(transposed_broadcast.at({2, 0}) == 103.0);
+    assert(transposed_broadcast.at({2, 1}) == 206.0);
+
+    // Broadcasting an empty leading dimension performs no reads.
+    Tensor<float> empty_rows({0, 1});
+    Tensor<float> one_row({1, 3}, {1.0f, 2.0f, 3.0f});
+    auto empty_broadcast = add(empty_rows, one_row);
+    assert(empty_broadcast.shape() == std::vector<std::size_t>({0, 3}));
+    assert(empty_broadcast.size() == 0);
+
+    // A sliced view starts at a non-zero backing-storage offset.
+    auto offset_view = a.slice(0, 1, 2);
+    auto offset_sum = add(offset_view, b);
+    assert(offset_sum.shape() == std::vector<std::size_t>({1, 3}));
+    assert(offset_sum.at({0, 0}) == 14);
+    assert(offset_sum.at({0, 2}) == 36);
 
     std::cout << "BROADCASTING: OK\n";
     std::cout << "OPERACIONES BINARIAS: OK\n";
