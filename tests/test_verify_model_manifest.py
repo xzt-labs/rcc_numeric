@@ -80,6 +80,23 @@ class VerifyModelManifestTests(unittest.TestCase):
                 result = verifier.verify(manifest, model_dir)
             self.assertEqual(result, (0, 1))
 
+    def test_rejects_path_outside_model_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            outside = root.parent / "outside-fixture.bin"
+            outside.write_bytes(b"outside")
+            try:
+                manifest = {"files": [{
+                    "path": "../outside-fixture.bin",
+                    "sha256": hashlib.sha256(b"outside").hexdigest(),
+                    "required": True,
+                }]}
+                with contextlib.redirect_stdout(io.StringIO()):
+                    result = verifier.verify(manifest, root)
+                self.assertEqual(result, (0, 1))
+            finally:
+                outside.unlink(missing_ok=True)
+
 
 if __name__ == "__main__":
     unittest.main()
