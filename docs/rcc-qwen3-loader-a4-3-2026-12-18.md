@@ -154,4 +154,13 @@ g++ -std=c++17 -Wall -Wextra -Wpedantic -I include \
   /tmp/qwen3-0.6b-bf16-samples.safetensors --probe
 ```
 
-Comparar cada línea `QWEN3 SAMPLE` con el array `f32_bits` del JSON `*.reference.json`. La coincidencia bit a bit valida la expansión BF16→F32 para esas muestras concretas; no prueba todavía la carga completa, la inferencia ni la exactitud de todas las posiciones de los tensores.
+Ejecutar el comparador automático:
+
+```bash
+python3 scripts/verify_qwen3_tensor_samples.py \
+  --binary /tmp/test_qwen3_safetensors \
+  --config models/qwen3-0.6b/artifacts/config.json \
+  --samples /tmp/qwen3-0.6b-bf16-samples.safetensors
+```
+
+El comparador exige igualdad bit a bit entre la salida C++ y el JSON de referencia generado desde las palabras BF16 descargadas. Esto valida únicamente las muestras seleccionadas; no prueba todavía la carga completa, la inferencia ni todas las posiciones de los tensores.

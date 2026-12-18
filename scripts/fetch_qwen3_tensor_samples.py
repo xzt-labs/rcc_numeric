@@ -100,10 +100,6 @@ def main() -> int:
     )
     parser.add_argument("--reference", type=Path,
                         help="reference JSON path (default: OUTPUT.reference.json)")
-    parser.add_argument(
-        "--tensor", action="append", dest="tensors",
-        help="tensor name to sample; repeat for multiple tensors",
-    )
     parser.add_argument("--elements", type=int, default=16)
     parser.add_argument("--element-offset", type=int, default=0)
     args = parser.parse_args()
@@ -125,9 +121,7 @@ def main() -> int:
 
     data_start = 8 + header_length
     data_size = FILE_SIZE - data_start
-    selected = args.tensors or list(DEFAULT_TENSORS)
-    if len(set(selected)) != len(selected):
-        raise ValueError("duplicate --tensor selection")
+    selected = list(DEFAULT_TENSORS)
 
     samples: list[dict[str, Any]] = []
     for name in selected:
