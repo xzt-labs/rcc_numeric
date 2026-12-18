@@ -1,11 +1,11 @@
 #!/usr/bin/env sh
 set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-MODEL_DIR="\${1:-$ROOT/models/qwen3-0.6b/artifacts}"
-CXX="\${CXX:-g++}"
+MODEL_DIR="${1:-$ROOT/models/qwen3-0.6b/artifacts}"
+CXX="${CXX:-g++}"
 FIXTURE_HEADER="$ROOT/tests/fixtures/qwen3-0.6b-tokenizer-reference.hpp"
 SOURCE="$ROOT/tests/test_qwen3_tokenizer_differential.cpp"
-BUILD_DIR="$(mktemp -d "\${TMPDIR:-/tmp}/rcc-qwen3-tokenizer.XXXXXX")"
+BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/rcc-qwen3-tokenizer.XXXXXX")"
 trap 'rm -rf "$BUILD_DIR"' EXIT HUP INT TERM
 if [ ! -f "$FIXTURE_HEADER" ]; then
     echo "Falta $FIXTURE_HEADER; genera primero los fixtures oficiales." >&2
