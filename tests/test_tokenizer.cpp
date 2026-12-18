@@ -58,6 +58,21 @@ int main() {
     assert(!defaults.at("<think>").special);
     assert(defaults.at("<think>").id == 151667);
 
+    Qwen3Tokenizer::Vocab qwen_vocab;
+    for (std::size_t i = 0; i < bytes.size(); ++i)
+        qwen_vocab.emplace(bytes[i], static_cast<std::int32_t>(i));
+    Qwen3Tokenizer qwen_added_token_check(
+        std::move(qwen_vocab), {}, defaults
+    );
+    for (const auto& item : defaults) {
+        const auto encoded = qwen_added_token_check.encode(item.first);
+        assert(encoded.size() == 1);
+        assert(encoded.front() == item.second.id);
+        assert(qwen_added_token_check.decode(encoded) == item.first);
+        const auto skipped = qwen_added_token_check.decode(encoded, true);
+        assert(skipped == (item.second.special ? "" : item.first));
+    }
+
     const auto lookalike = tokenizer.encode("<|im_end|x>");
     for (const auto id : lookalike) assert(id != 257);
 
