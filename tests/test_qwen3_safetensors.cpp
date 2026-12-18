@@ -239,7 +239,17 @@ int main(int argc, char** argv) {
     std::remove(invalid_path.c_str());
     std::remove(config_path.c_str());
 
-    if (argc == 3) {
+    if (argc == 2) {
+        const auto real_config = model::Qwen3Config::from_file(argv[1]);
+        const auto real_specs = model::qwen3_tensor_specs(real_config);
+        std::cout << "QWEN3 CONFIG: vocab=" << real_config.vocab_size
+                  << " hidden=" << real_config.hidden_size
+                  << " layers=" << real_config.num_hidden_layers
+                  << " heads=" << real_config.num_attention_heads
+                  << " kv_heads=" << real_config.num_key_value_heads
+                  << " head_dim=" << real_config.head_dim
+                  << " expected_tensors=" << real_specs.size() - 1 << '\\n';
+    } else if (argc == 3) {
         const auto real_config = model::Qwen3Config::from_file(argv[1]);
         const io::SafeTensorFile real_file(argv[2]);
         const auto report = model::validate_qwen3_safetensors(real_config, real_file);
@@ -247,9 +257,9 @@ int main(int argc, char** argv) {
                   << real_file.tensors().size()
                   << " required=" << report.required_tensors
                   << " optional=" << report.optional_tensors_present
-                  << " weight_bytes=" << report.total_weight_bytes << '\n';
+                  << " weight_bytes=" << report.total_weight_bytes << '\\n';
     } else if (argc != 1) {
-        throw std::invalid_argument("usage: test_qwen3_safetensors [config.json model.safetensors]");
+        throw std::invalid_argument("usage: test_qwen3_safetensors [config.json [model.safetensors]]");
     }
 
     std::cout << "SAFETENSORS HEADER / OFFSETS / DTYPE: OK\n";
