@@ -49,7 +49,7 @@ def cases(dtype: np.dtype):
             full((256, 256)), broadcast((256,))
         ),
         "2d_two_axis": (
-            broadcast((256, 1)), broadcast((1, 256))
+            full((256, 1)), broadcast((1, 256))
         ),
         "3d_trailing_vector": (
             full((16, 32, 64)), broadcast((64,))
@@ -119,10 +119,9 @@ def main() -> int:
                     f"Checksum mismatch for {dtype_name}/{case_name}: "
                     f"RCC={rcc_checksum}, NumPy={numpy_checksum}"
                 )
-            rows.append((dtype_name, case_name, left.shape, left.size
-                         if left.size == right.size else np.broadcast_shapes(
-                             left.shape, right.shape
-                         ), rcc_us, numpy_us, rcc_us / numpy_us))
+            rows.append((dtype_name, case_name, np.broadcast_shapes(
+                left.shape, right.shape
+            ), rcc_us, numpy_us, rcc_us / numpy_us))
 
     print()
     print(f"{'dtype':<8} {'caso':<23} {'shape salida':<22} "
