@@ -47,5 +47,58 @@ void strided_unary_kernel(
     });
 }
 
+
+// Tiled unary kernel for a 2D view whose logical axes are the exact
+// transpose of contiguous backing storage. It reads each source tile in
+// physical order, transposes through a small stack tile, then writes the
+// result in contiguous logical row-major order.
+template<std::size_t BlockSize = 32, typename Out, typename Input, typename Function>
+void transposed_contiguous_unary_kernel(
+    std::size_t rows,
+    std::size_t columns,
+    std::size_t initial_offset,
+    const Input* input_storage,
+    Out* output,
+    Function&& function
+) {
+    auto&& fn = function;
+    for (std::size_t column_base = 0; column_base < columns;
+         column_base += BlockSize) {
+        const auto column_end =
+            column_base + (columns - column_base < BlockSize
+                ? columns - column_base : BlockSize);
+        for (std::size_t row_base = 0; row_base < rows;
+             row_base += BlockSize) {
+            const auto row_end =
+                row_base + (rows - row_base < BlockSize
+                    ? rows - row_base : BlockSize);
+            Out tile[BlockSize * BlockSize];
+
+            // Source reads are contiguous along the physical row dimension.
+            for (std::size_t column = column_base;
+                 column < column_end; ++column) {
+                const auto source_base = initial_offset + column * rows;
+                for (std::size_t row = row_base; row < row_end; ++row) {
+                    tile[(column - column_base) * BlockSize +
+                         (row - row_base)] = fn(static_cast<Out>(
+                            input_storage[source_base + row]
+                        ));
+                }
+            }
+
+            // Destination writes are contiguous in logical row-major order.
+            for (std::size_t row = row_base; row < row_end; ++row) {
+                const auto destination_base = row * columns;
+                for (std::size_t column = column_base;
+                     column < column_end; ++column) {
+                    output[destination_base + column] =
+                        tile[(column - column_base) * BlockSize +
+                             (row - row_base)];
+                }
+            }
+        }
+    }
+}
+
 } // namespace detail
 } // namespace rcc
