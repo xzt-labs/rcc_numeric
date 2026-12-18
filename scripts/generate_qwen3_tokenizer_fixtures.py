@@ -121,6 +121,21 @@ def build_fixture(tokenizer: Any, versions: dict[str, str]) -> dict[str, Any]:
             }
         )
 
+    by_id = {case["id"]: case for case in cases}
+    if by_id["normalization_nfc"]["input_ids"] != by_id["normalization_nfd"]["input_ids"]:
+        raise SystemExit("NFC y NFD no producen los mismos IDs; revisar el normalizador de referencia.")
+
+    for token, expected_id in EXPECTED_SPECIAL_IDS.items():
+        case_id = {
+            "<|endoftext|>": "special_endoftext",
+            "<|im_start|>": "special_im_start",
+            "<|im_end|>": "special_im_end",
+            "<think>": "special_think",
+            "</think>": "special_end_think",
+        }[token]
+        if by_id[case_id]["input_ids"] != [expected_id]:
+            raise SystemExit(f"El token especial {token!r} no se codificó como un único ID.")
+
     return {
         "schema": "rcc-tokenizer-fixtures-v1",
         "model": "Qwen/Qwen3-0.6B",
