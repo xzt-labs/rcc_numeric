@@ -1,6 +1,6 @@
 #include "rcc/linalg.hpp"
 
-#include <chrono>
+#include <algorithm>\n#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
             const auto stop = std::chrono::steady_clock::now();
             samples.push_back(std::chrono::duration<double, std::milli>(stop - start).count());
         }
-        write_floats(output_path, result.to_vector());
+        std::vector<float> output_values(count);\n        std::copy(result.data_ptr(), result.data_ptr() + count, output_values.begin());\n        write_floats(output_path, output_values);
 
         double total = 0.0;
         for (double value : samples) total += value;
