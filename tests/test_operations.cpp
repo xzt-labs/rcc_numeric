@@ -277,6 +277,22 @@ int main() {
     assert(five_d_sum.at({1, 2, 1, 3, 0}) == 122.0f);
     assert(five_d_sum.at({1, 3, 2, 4, 1}) == 131.0f);
 
+    for (std::size_t i0 = 0; i0 < 2; ++i0) {
+        for (std::size_t i1 = 0; i1 < 4; ++i1) {
+            for (std::size_t i2 = 0; i2 < 3; ++i2) {
+                for (std::size_t i3 = 0; i3 < 5; ++i3) {
+                    for (std::size_t i4 = 0; i4 < 2; ++i4) {
+                        const float expected =
+                            five_d_left.at({i0, 0, i2, 0, i4}) +
+                            five_d_right.at({0, i1, 0, i3, 0});
+                        assert(five_d_sum.at({i0, i1, i2, i3, i4}) ==
+                               expected);
+                    }
+                }
+            }
+        }
+    }
+
     // Rank-3 broadcasting also works with a transposed/non-contiguous view.
     Tensor<float> cube_source({2, 3, 4}, std::vector<float>{
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
