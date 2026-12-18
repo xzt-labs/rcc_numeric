@@ -193,7 +193,7 @@ def main():
                     row["libraries"].append({"backend": name, "error": repr(exc)})
 
             report["results"].append(row)
-            print(f"\nn={n} float32 | RCC median/mean={rcc_metrics.get('mean_ms', 0):.3f} ms "
+            print(f"\nn={n} float32 | RCC median/mean={rcc_metrics.get('median_ms', 0):.3f} ms "
                   f"| RCC max_abs={rcc_error:.3g} | RCC correct={rcc_metrics['correct']}")
             for item in row["libraries"]:
                 if "error" in item:
