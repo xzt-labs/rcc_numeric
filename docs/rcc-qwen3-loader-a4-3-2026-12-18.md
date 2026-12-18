@@ -85,21 +85,28 @@ Fixtures sintéticos cubren:
 - Configuración sintética Qwen3, head_dim derivado y formas Q/K/MLP.
 - Rechazo de arquitectura incorrecta.
 
-La suite admite una segunda modalidad con el checkpoint real:
+La suite permite validar el contrato sintético, el config oficial y, más adelante, el checkpoint real:
 
-\`\`\`bash
-g++ -std=c++17 -Wall -Wextra -Wpedantic -I include \\
+```bash
+g++ -std=c++17 -Wall -Wextra -Wpedantic -I include \
   tests/test_qwen3_safetensors.cpp -o /tmp/test_qwen3_safetensors
 
+# Fixtures sintéticos del parser y del mapa
 /tmp/test_qwen3_safetensors
 
-/tmp/test_qwen3_safetensors \\
-  models/qwen3-0.6b/artifacts/config.json \\
-  models/qwen3-0.6b/artifacts/model.safetensors
-\`\`\`
+# Descargar solo config.json (726 bytes) de la revisión fijada
+mkdir -p models/qwen3-0.6b/artifacts
+curl -L --fail -o models/qwen3-0.6b/artifacts/config.json \
+  https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/config.json
 
-La segunda invocación valida los 310 tensores requeridos contra el archivo de 1,5 GB, leyendo únicamente el header; no carga todos los pesos en memoria. El archivo de pesos debe estar descargado localmente y verificado por el manifiesto A4.1.
+# Validar la configuración real y derivar el mapa esperado
+/tmp/test_qwen3_safetensors models/qwen3-0.6b/artifacts/config.json
 
+# Cuando se descargue y verifique el checkpoint completo:
+# /tmp/test_qwen3_safetensors config.json model.safetensors
+```
+
+La validación de `config.json` no requiere descargar los pesos. La modalidad con ambos archivos valida los 310 tensores requeridos contra el header del checkpoint de 1,5 GB; lee únicamente metadatos y no carga todos los pesos en memoria. El archivo de pesos se descargará solo cuando la configuración y las pruebas sintéticas estén cerradas, y deberá verificarse por el manifiesto A4.1.
 ## 6. Criterios y límites
 
 - [x] Parser JSON estricto y sin dependencia externa.
