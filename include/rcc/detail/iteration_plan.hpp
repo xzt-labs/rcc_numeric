@@ -173,7 +173,9 @@ private:
         for (std::size_t operand = 0; operand < OperandCount; ++operand) {
             const auto* layout = operands[operand].layout;
             const auto element_size = operands[operand].element_size;
-            if (layout == nullptr || element_size == 0)
+            if (layout == nullptr || element_size == 0 ||
+                element_size > static_cast<std::size_t>(
+                    std::numeric_limits<std::ptrdiff_t>::max()))
                 throw std::invalid_argument("Invalid IterationPlan operand");
             if (layout->shape().size() > shape_.size())
                 throw std::invalid_argument(
