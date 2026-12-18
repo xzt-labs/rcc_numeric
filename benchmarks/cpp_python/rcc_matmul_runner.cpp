@@ -68,8 +68,9 @@ int main(int argc, char** argv) {
         const double mean_ms = total / static_cast<double>(samples.size());
         std::sort(samples.begin(), samples.end());
         const double median_ms = samples[samples.size() / 2];
-        const double p95_ms = samples[static_cast<std::size_t>(
-            0.95 * static_cast<double>(samples.size() - 1))];
+        // Nearest-rank p95: ceil(0.95 * sample_count) - 1.
+        const auto p95_index = (95 * samples.size() + 99) / 100 - 1;
+        const double p95_ms = samples[p95_index];
         const double gflops =
             (2.0 * static_cast<double>(n) * n * n) / (median_ms * 1.0e6);
         std::cout << std::setprecision(12)

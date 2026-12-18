@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import statistics
@@ -42,7 +43,7 @@ def timed(fn, repeats: int):
         "median_ms": statistics.median(samples),
         "mean_ms": statistics.fmean(samples),
         "min_ms": min(samples),
-        "p95_ms": sorted(samples)[min(len(samples) - 1, int(0.95 * len(samples)))],
+        "p95_ms": sorted(samples)[math.ceil(0.95 * len(samples)) - 1],
     }
 
 
@@ -125,6 +126,20 @@ def main():
         print("ERROR: NumPy is required as the independent correctness oracle.", file=sys.stderr)
         return 2
 
+    try:
+        from threadpoolctl import threadpool_info, threadpool_limits
+    except ImportError:
+        print("ERROR: install threadpoolctl to verify effective BLAS thread limits.", file=sys.stderr)
+        return 2
+
+    # Apply the limit after all numerical libraries have been imported, then
+    # inspect the live pools. Keep the controller alive for the whole benchmark.
+    threadpool_controller = threadpool_limits(limits=1)
+    active_threadpools = threadpool_info()
+    over_limit = [pool for pool in active_threadpools if pool["num_threads"] != 1]
+    if over_limit:
+        raise RuntimeError(f"Could not enforce one thread in every pool: {over_limit}")
+
     report = {
         "schema": "rcc-cpp-python-matmul-benchmark-v1",
         "machine": {
@@ -132,7 +147,8 @@ def main():
             "processor": platform.processor(),
             "python": sys.version.split()[0],
             "numpy": np.__version__,
-            "thread_policy": "single-thread requested via environment variables",
+            "thread_policy": "one thread enforced and verified with threadpoolctl",
+            "threadpools": active_threadpools,
         },
         "missing_or_unavailable": missing,
         "results": [],
@@ -145,7 +161,7 @@ def main():
         a = rng.uniform(-0.5, 0.5, (n, n)).astype(np.float32)
         b = rng.uniform(-0.5, 0.5, (n, n)).astype(np.float32)
         expected = np.matmul(a, b)
-        repetitions = max(3, min(args.repeats, 5 if n >= 192 else args.repeats))
+        repetitions = args.repeats
 
         with tempfile.TemporaryDirectory(prefix="rcc-bench-") as tmp:
             tmp = Path(tmp)
@@ -169,7 +185,8 @@ def main():
                 "max_rel_error_floor_1e-6": rcc_rel,
                 "correct": bool(np.allclose(rcc_result, expected, rtol=2e-4, atol=2e-4)),
             })
-            row = {"n": n, "dtype": "float32", "rcc": rcc_metrics, "libraries": []}
+            row = {"n": n, "dtype": "float32", "repetitions": repetitions,
+                   "rcc": rcc_metrics, "libraries": []}
 
             for name, fn in backends:
                 try:
