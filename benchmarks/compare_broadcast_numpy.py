@@ -89,8 +89,13 @@ def timed_numpy(left: np.ndarray, right: np.ndarray):
 
 
 def main() -> int:
+    compiler = os.environ.get("CXX", "g++")
+    compiler_version = subprocess.run(
+        [compiler, "--version"], check=True, text=True, capture_output=True
+    ).stdout.splitlines()[0]
     print(f"CPU: {platform.processor() or platform.machine()}")
     print(f"Logical CPUs: {os.cpu_count()}")
+    print(f"Compiler: {compiler_version}")
     print(f"NumPy: {np.__version__}")
     print(f"Warmups: {WARMUPS}; repetitions: {REPEATS}; statistic: median")
     print("Timed region: elementwise add plus output allocation.")
