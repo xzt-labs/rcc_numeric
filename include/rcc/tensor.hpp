@@ -5,6 +5,7 @@
 #include "detail/iteration_plan.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cmath>
