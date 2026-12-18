@@ -2,6 +2,7 @@
 
 #include "storage.hpp"
 #include "detail/tensor_layout.hpp"
+#include "detail/iteration_plan.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -277,16 +278,20 @@ public:
         static_assert(is_supported_dtype_v<U>,
                       "astype requiere un dtype RCC soportado");
         Tensor<U> result(layout_.shape());
-        for (std::size_t flat = 0; flat < size(); ++flat) {
-            std::vector<std::size_t> index(layout_.shape().size(), 0);
-            std::size_t remaining = flat;
-            for (std::size_t d = layout_.shape().size(); d > 0; --d) {
-                const auto dimension = layout_.shape()[d - 1];
-                index[d - 1] = remaining % dimension;
-                remaining /= dimension;
-            }
+        if (size() == 0) return result;
 
-            const T source = at(index);
+        const auto plan = detail::IterationPlan<1>::make(
+            layout_.shape(),
+            std::array<detail::IterationOperand, 1>{{
+                {&layout_, sizeof(T), storage_->size()}
+            }}
+        );
+        const T* source_data = storage_->data();
+        U* destination_data = result.data_ptr();
+        plan.for_each([&](std::size_t flat, const auto& offsets) {
+            const T source = source_data[
+                static_cast<std::size_t>(offsets[0])
+            ];
             if constexpr (std::is_integral_v<U>) {
                 if constexpr (std::is_floating_point_v<T>) {
                     if (!std::isfinite(source))
@@ -333,8 +338,8 @@ public:
                     );
             }
 
-            result.at(index) = static_cast<U>(source);
-        }
+            destination_data[flat] = static_cast<U>(source);
+        });
         return result;
     }
 
@@ -415,16 +420,19 @@ public:
             return result;
         }
 
-        for (std::size_t i = 0; i < size(); ++i) {
-            std::vector<std::size_t> index(layout_.shape().size());
-            std::size_t remaining = i;
-            for (std::size_t d = layout_.shape().size(); d > 0; --d) {
-                const auto dimension = layout_.shape()[d - 1];
-                index[d - 1] = remaining % dimension;
-                remaining /= dimension;
-            }
-            result.at(index) = at(index);
-        }
+        const auto plan = detail::IterationPlan<1>::make(
+            layout_.shape(),
+            std::array<detail::IterationOperand, 1>{{
+                {&layout_, sizeof(T), storage_->size()}
+            }}
+        );
+        const T* source_data = storage_->data();
+        T* destination_data = result.data_ptr();
+        plan.for_each([&](std::size_t flat, const auto& offsets) {
+            destination_data[flat] = source_data[
+                static_cast<std::size_t>(offsets[0])
+            ];
+        });
         return result;
     }
 
@@ -432,16 +440,19 @@ public:
     // row-major storage, even when the source is already contiguous.
     Tensor clone() const {
         Tensor result(layout_.shape());
-        for (std::size_t flat = 0; flat < size(); ++flat) {
-            std::vector<std::size_t> index(layout_.shape().size(), 0);
-            std::size_t remaining = flat;
-            for (std::size_t d = layout_.shape().size(); d > 0; --d) {
-                const auto dimension = layout_.shape()[d - 1];
-                index[d - 1] = remaining % dimension;
-                remaining /= dimension;
-            }
-            result.at(index) = at(index);
-        }
+        const auto plan = detail::IterationPlan<1>::make(
+            layout_.shape(),
+            std::array<detail::IterationOperand, 1>{{
+                {&layout_, sizeof(T), storage_->size()}
+            }}
+        );
+        const T* source_data = storage_->data();
+        T* destination_data = result.data_ptr();
+        plan.for_each([&](std::size_t flat, const auto& offsets) {
+            destination_data[flat] = source_data[
+                static_cast<std::size_t>(offsets[0])
+            ];
+        });
         return result;
     }
 
@@ -481,16 +492,16 @@ public:
             return;
         }
 
-        std::vector<std::size_t> index(layout_.shape().size(), 0);
-        for (std::size_t flat = 0; flat < size(); ++flat) {
-            std::size_t remaining = flat;
-            for (std::size_t d = layout_.shape().size(); d > 0; --d) {
-                const auto dimension = layout_.shape()[d - 1];
-                index[d - 1] = remaining % dimension;
-                remaining /= dimension;
-            }
-            at(index) = value;
-        }
+        const auto plan = detail::IterationPlan<1>::make(
+            layout_.shape(),
+            std::array<detail::IterationOperand, 1>{{
+                {&layout_, sizeof(T), storage_->size()}
+            }}
+        );
+        T* storage_data = storage_->data();
+        plan.for_each([&](std::size_t, const auto& offsets) {
+            storage_data[static_cast<std::size_t>(offsets[0])] = value;
+        });
     }
 
     // Intercambia dos ejes y devuelve una vista sin copiar almacenamiento.
