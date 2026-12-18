@@ -16,7 +16,7 @@ template<class T>constexpr std::uint8_t dtype_code(){
  else return 0;
 }
 template<class T>void save_tensor(const Tensor<T>&x,const std::string&path){
- static_assert(is_supported_tensor_dtype_v<T>,"Tipo de tensor no serializable");
+ static_assert(is_supported_dtype_v<T>,"Tipo de tensor no serializable");
  std::ofstream f(path,std::ios::binary|std::ios::trunc);if(!f)throw std::runtime_error("No se pudo abrir archivo para escritura");
  const std::array<char,4>magic{{'R','C','C','N'}};const std::uint32_t version=1,rank=static_cast<std::uint32_t>(x.dimensions());const auto code=dtype_code<T>();
  f.write(magic.data(),magic.size());f.write(reinterpret_cast<const char*>(&version),sizeof(version));f.write(reinterpret_cast<const char*>(&code),sizeof(code));f.write(reinterpret_cast<const char*>(&rank),sizeof(rank));
@@ -25,7 +25,7 @@ template<class T>void save_tensor(const Tensor<T>&x,const std::string&path){
  if(!f)throw std::runtime_error("Error al escribir tensor");
 }
 template<class T>Tensor<T> load_tensor(const std::string&path,std::size_t max_elements=10000000){
- static_assert(is_supported_tensor_dtype_v<T>,"Tipo de tensor no serializable");
+ static_assert(is_supported_dtype_v<T>,"Tipo de tensor no serializable");
  std::ifstream f(path,std::ios::binary);if(!f)throw std::runtime_error("No se pudo abrir archivo para lectura");
  std::array<char,4>magic{};std::uint32_t version=0,rank=0;std::uint8_t code=0;
  f.read(magic.data(),magic.size());f.read(reinterpret_cast<char*>(&version),sizeof(version));f.read(reinterpret_cast<char*>(&code),sizeof(code));f.read(reinterpret_cast<char*>(&rank),sizeof(rank));
