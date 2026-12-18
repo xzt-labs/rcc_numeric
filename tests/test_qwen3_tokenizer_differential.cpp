@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
             const bool ids_match = actual_ids == expected.input_ids;
             bool decode_matches = false;
             try {
-                decode_matches = tokenizer.decode(actual_ids) == expected.decoded;
+                decode_matches = tokenizer.decode(actual_ids) == std::string(expected.decoded);
             } catch (const std::exception& error) {
                 std::cerr << "  decode exception in " << id << ": " << error.what() << '\n';
             }
