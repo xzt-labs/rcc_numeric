@@ -5,6 +5,7 @@
 #include "detail/tensor_access.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
