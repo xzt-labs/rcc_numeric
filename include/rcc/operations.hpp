@@ -3,6 +3,7 @@
 #include "tensor.hpp"
 #include "detail/iteration_plan.hpp"
 #include "detail/tensor_access.hpp"
+#include "detail/elementwise_kernel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -255,15 +256,9 @@ Tensor<Out> binary_op_as(
     const B* b_storage = detail::TensorAccess<B>::storage_data(b);
     Out* out_data = result.data_ptr();
 
-    plan.for_each([&](std::size_t linear, const auto& offsets) {
-        const Out av = static_cast<Out>(
-            a_storage[static_cast<std::size_t>(offsets[0])]
-        );
-        const Out bv = static_cast<Out>(
-            b_storage[static_cast<std::size_t>(offsets[1])]
-        );
-        out_data[linear] = operation(av, bv);
-    });
+    detail::strided_binary_kernel<Out>(
+        plan, a_storage, b_storage, out_data, operation
+    );
 
     return result;
 }
@@ -322,12 +317,19 @@ Tensor<Out> scalar_op_as(
         return result;
     }
 
-    for (std::size_t i = 0; i < element_count; ++i) {
-        const auto index = unravel_index(i, tensor.shape());
-        const Out value = static_cast<Out>(tensor.at(index));
-
-        result.at(index) = operation(value, converted_scalar);
-    }
+    const auto& layout = detail::TensorAccess<T>::layout(tensor);
+    const auto plan = detail::IterationPlan<1>::make(
+        tensor.shape(),
+        std::array<detail::IterationOperand, 1>{{
+            {&layout, sizeof(T), detail::TensorAccess<T>::storage_size(tensor)}
+        }}
+    );
+    detail::strided_unary_kernel<Out>(
+        plan,
+        detail::TensorAccess<T>::storage_data(tensor),
+        result.data_ptr(),
+        [&](Out value) { return operation(value, converted_scalar); }
+    );
 
     return result;
 }
@@ -390,13 +392,19 @@ auto unary_op(const Tensor<T>& input, Op operation)
         return result;
     }
 
-    for (std::size_t i = 0; i < element_count; ++i) {
-        const auto index = unravel_index(i, input.shape());
-
-        result.at(index) = operation(
-            static_cast<Out>(input.at(index))
-        );
-    }
+    const auto& layout = detail::TensorAccess<T>::layout(input);
+    const auto plan = detail::IterationPlan<1>::make(
+        input.shape(),
+        std::array<detail::IterationOperand, 1>{{
+            {&layout, sizeof(T), detail::TensorAccess<T>::storage_size(input)}
+        }}
+    );
+    detail::strided_unary_kernel<Out>(
+        plan,
+        detail::TensorAccess<T>::storage_data(input),
+        result.data_ptr(),
+        operation
+    );
 
     return result;
 }
