@@ -40,6 +40,7 @@ if(RCC_BUILD_TESTS)
         checkpoint
         training
         modules
+        layers_training
         runtime
         data
         sampling
