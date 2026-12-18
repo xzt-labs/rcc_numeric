@@ -200,31 +200,66 @@ public:
 
     std::vector<float> read_f32(const std::string& name,
                                 std::size_t max_elements = 100000000) const {
+        const auto count = tensor(name).elements();
+        return read_f32_slice(name, 0, count, max_elements);
+    }
+
+    // Read a contiguous element range without materializing the full tensor.
+    // Sparse sample files may omit unrequested payload ranges.
+    std::vector<float> read_f32_slice(
+        const std::string& name,
+        std::size_t element_offset,
+        std::size_t count,
+        std::size_t max_elements = 100000000
+    ) const {
         const auto& info = tensor(name);
         if (info.dtype != SafeTensorDType::BF16 &&
             info.dtype != SafeTensorDType::F32)
-            throw std::invalid_argument("read_f32 accepts only BF16 or F32 tensors");
-        const auto count = info.elements();
+            throw std::invalid_argument("read_f32_slice accepts only BF16 or F32 tensors");
+        const auto total_elements = info.elements();
+        if (element_offset > total_elements ||
+            count > total_elements - element_offset)
+            throw std::out_of_range("Safetensors tensor slice is outside element range");
         if (count > max_elements)
-            throw std::length_error("Safetensors tensor exceeds max_elements");
-        if (count > std::numeric_limits<std::size_t>::max() / 4)
+            throw std::length_error("Safetensors tensor slice exceeds max_elements");
+        if (count > std::numeric_limits<std::size_t>::max() / sizeof(float))
             throw std::overflow_error("Decoded tensor allocation overflow");
 
-        std::ifstream input(path_, std::ios::binary);
-        if (!input) throw std::runtime_error("Cannot reopen Safetensors file");
-        const auto absolute = data_start_ + info.begin;
+        const std::uint64_t element_width =
+            static_cast<std::uint64_t>(safetensors_dtype_size(info.dtype));
+        if (static_cast<std::uint64_t>(element_offset) >
+            std::numeric_limits<std::uint64_t>::max() / element_width)
+            throw std::overflow_error("Safetensors slice offset overflow");
+        const auto relative_offset =
+            static_cast<std::uint64_t>(element_offset) * element_width;
+        if (relative_offset > info.nbytes() ||
+            static_cast<std::uint64_t>(count) >
+                (info.nbytes() - relative_offset) / element_width)
+            throw std::out_of_range("Safetensors tensor slice exceeds payload");
+
+        const auto tensor_absolute = data_start_ + info.begin;
+        if (relative_offset > std::numeric_limits<std::uint64_t>::max() -
+                                  tensor_absolute)
+            throw std::overflow_error("Safetensors absolute offset overflow");
+        const auto absolute = tensor_absolute + relative_offset;
         if (absolute > static_cast<std::uint64_t>(
                 std::numeric_limits<std::streamoff>::max()))
             throw std::overflow_error("Safetensors file offset exceeds streamoff");
+        if (count > static_cast<std::size_t>(
+                std::numeric_limits<std::streamsize>::max()) / element_width)
+            throw std::length_error("Safetensors slice exceeds streamsize");
+
+        std::ifstream input(path_, std::ios::binary);
+        if (!input) throw std::runtime_error("Cannot reopen Safetensors file");
         input.seekg(static_cast<std::streamoff>(absolute), std::ios::beg);
-        if (!input) throw std::runtime_error("Cannot seek to Safetensors tensor");
+        if (!input) throw std::runtime_error("Cannot seek to Safetensors tensor slice");
 
         std::vector<float> output(count);
         if (info.dtype == SafeTensorDType::F32) {
             for (auto& value : output) {
                 unsigned char bytes[4]{};
                 input.read(reinterpret_cast<char*>(bytes), 4);
-                if (!input) throw std::runtime_error("Truncated F32 tensor payload");
+                if (!input) throw std::runtime_error("Truncated F32 tensor slice");
                 const std::uint32_t bits =
                     static_cast<std::uint32_t>(bytes[0]) |
                     (static_cast<std::uint32_t>(bytes[1]) << 8) |
@@ -236,7 +271,7 @@ public:
             for (auto& value : output) {
                 unsigned char bytes[2]{};
                 input.read(reinterpret_cast<char*>(bytes), 2);
-                if (!input) throw std::runtime_error("Truncated BF16 tensor payload");
+                if (!input) throw std::runtime_error("Truncated BF16 tensor slice");
                 const std::uint32_t bits =
                     (static_cast<std::uint32_t>(bytes[0]) |
                      (static_cast<std::uint32_t>(bytes[1]) << 8)) << 16;

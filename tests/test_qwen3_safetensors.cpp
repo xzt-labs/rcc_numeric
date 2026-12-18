@@ -1,9 +1,12 @@
 #include "rcc/qwen3_config.hpp"
 
+#include <algorithm>
 #include <cassert>
+#include <cstring>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #include <sstream>
@@ -58,6 +61,20 @@ int main(int argc, char** argv) {
     assert(bf.size() == 2 && bf[0] == 1.5f && bf[1] == -2.0f);
     const auto scalar = file.read_f32("scalar");
     assert(scalar.size() == 1 && scalar[0] == 1.5f);
+
+    const auto bf_slice = file.read_f32_slice("bf", 1, 1);
+    assert(bf_slice.size() == 1 && bf_slice[0] == -2.0f);
+    assert(file.read_f32_slice("bf", 2, 0).empty());
+
+    rejected = false;
+    try { (void)file.read_f32_slice("bf", 2, 1); }
+    catch (const std::out_of_range&) { rejected = true; }
+    assert(rejected);
+
+    rejected = false;
+    try { (void)file.read_f32_slice("bf", 0, 2, 1); }
+    catch (const std::length_error&) { rejected = true; }
+    assert(rejected);
 
     bool rejected = false;
     try { (void)file.read_f32("bf", 1); }
@@ -288,8 +305,40 @@ int main(int argc, char** argv) {
                   << " required=" << report.required_tensors
                   << " optional=" << report.optional_tensors_present
                   << " weight_bytes=" << report.total_weight_bytes << '\n';
+    } else if (argc == 4 && std::string(argv[3]) == "--probe") {
+        const auto real_config = model::Qwen3Config::from_file(argv[1]);
+        const io::SafeTensorFile sample_file(argv[2]);
+        const auto report = model::validate_qwen3_safetensors(real_config, sample_file);
+        if (report.required_tensors != 310)
+            throw std::runtime_error("Unexpected required Qwen3 tensor count in sample file");
+
+        const std::vector<std::string> sample_names = {
+            "model.embed_tokens.weight",
+            "model.layers.0.self_attn.q_proj.weight",
+            "model.layers.0.self_attn.k_proj.weight",
+            "model.layers.0.self_attn.v_proj.weight",
+            "model.layers.0.self_attn.o_proj.weight",
+            "model.layers.0.self_attn.q_norm.weight",
+            "model.layers.0.self_attn.k_norm.weight",
+            "model.norm.weight"
+        };
+        for (const auto& name : sample_names) {
+            const auto count = std::min<std::size_t>(16, sample_file.tensor(name).elements());
+            const auto values = sample_file.read_f32_slice(name, 0, count);
+            std::cout << "QWEN3 SAMPLE " << name << " count=" << count << " f32_bits=";
+            for (std::size_t i = 0; i < values.size(); ++i) {
+                std::uint32_t bits = 0;
+                static_assert(sizeof(bits) == sizeof(values[i]), "float must be 32-bit");
+                std::memcpy(&bits, &values[i], sizeof(bits));
+                if (i) std::cout << ',';
+                std::cout << std::hex << std::setw(8) << std::setfill('0') << bits;
+            }
+            std::cout << std::dec << '\n';
+        }
+        std::cout << "QWEN3 SELECTIVE BF16 READ: OK\n";
     } else if (argc != 1) {
-        throw std::invalid_argument("usage: test_qwen3_safetensors [config.json [model.safetensors]]");
+        throw std::invalid_argument(
+            "usage: test_qwen3_safetensors [config.json [model.safetensors [--probe]]]");
     }
 
     std::cout << "SAFETENSORS HEADER / OFFSETS / DTYPE: OK\n";

@@ -1,6 +1,6 @@
 # RCC-PY2CPP-001 — A4.3: lector Safetensors y mapa Qwen3-0.6B
 
-**Estado:** implementación inicial incorporada; suites locales GCC y ASan/UBSan reportadas como satisfactorias por el usuario, y CI GCC/Clang completada correctamente. La validación contra el checkpoint real permanece pendiente de ejecución local.  
+**Estado A4.3:** pruebas sintéticas y ASan/UBSan reportadas como satisfactorias por el usuario; configuración oficial y cabecera real validadas localmente (311 tensores: 310 requeridos + 1 opcional). La lectura de muestras BF16 reales corresponde a A4.4 y sigue pendiente.  
 **Modelo:** Qwen/Qwen3-0.6B  
 **Revisión fijada:** \`c1899de289a04d12100db370d81485cdf75e47ca\`  
 **Runtime:** C++17; sin Python, Transformers ni PyTorch.
@@ -119,8 +119,8 @@ La validación de `config.json` no requiere descargar los pesos. La modalidad co
 - [x] Suite sintética y modalidad de inspección del checkpoint real.
 - [x] Compilación GCC/Clang y CMake en CI (verificar el último commit después de esta corrección).
 - [x] Suites locales y ASan/UBSan (resultado comunicado por el usuario).
-- [ ] Inspección satisfactoria del header real de Qwen3-0.6B.
-- [ ] Validación de los 310 tensores contra el checkpoint real.
+- [x] Inspección satisfactoria del header real de Qwen3-0.6B (usuario: 311 descriptores, 310 requeridos y 1 opcional).
+- [x] Validación de los 310 tensores contra el checkpoint real (nombres, formas y dtype).
 - [ ] Comparación de muestras BF16 decodificadas contra el oráculo oficial.
 - [ ] Igualdad de pesos si \`lm_head.weight\` aparece junto al embedding.
 - [ ] Carga transaccional de todos los pesos al almacenamiento del modelo.
@@ -130,3 +130,28 @@ No se declara A4.3 cerrada hasta completar las comprobaciones pendientes. El lec
 ## 7. Referencia de formato
 
 La estructura binaria sigue la especificación oficial: prefijo little-endian de 8 bytes, JSON UTF-8, offsets relativos al inicio del byte-buffer y cobertura íntegra del buffer. Véase la documentación y el esquema oficial de Safetensors.
+
+## 8. A4.4 — lectura selectiva de muestras BF16
+
+A4.4 separa la lectura de datos reales de la inspección del header:
+
+- `SafeTensorFile::read_f32_slice(name, offset, count)` lee un rango contiguo sin materializar el tensor completo y aplica límites de elementos y offsets.
+- `scripts/fetch_qwen3_tensor_samples.py` solicita por HTTP Range el header oficial y pequeñas regiones de ocho tensores representativos de la revisión fijada. Rechaza respuestas que no sean HTTP 206 o cuyo Content-Range no coincida exactamente.
+- El archivo resultante es disperso: conserva el header completo y los bytes descargados en sus offsets originales; las demás regiones son huecos y **no representan pesos**.
+- El script genera un JSON de referencia independiente con los bits F32 esperados, obtenidos expandiendo cada palabra BF16 little-endian.
+- El modo `--probe` del test C++ lee únicamente las 16 primeras muestras de cada tensor seleccionado e imprime sus bits F32 para comparación exacta.
+
+Comandos después de sincronizar la rama:
+
+```bash
+python3 scripts/fetch_qwen3_tensor_samples.py
+
+g++ -std=c++17 -Wall -Wextra -Wpedantic -I include \
+  tests/test_qwen3_safetensors.cpp -o /tmp/test_qwen3_safetensors
+
+/tmp/test_qwen3_safetensors \
+  models/qwen3-0.6b/artifacts/config.json \
+  /tmp/qwen3-0.6b-bf16-samples.safetensors --probe
+```
+
+Comparar cada línea `QWEN3 SAMPLE` con el array `f32_bits` del JSON `*.reference.json`. La coincidencia bit a bit valida la expansión BF16→F32 para esas muestras concretas; no prueba todavía la carga completa, la inferencia ni la exactitud de todas las posiciones de los tensores.
