@@ -642,7 +642,7 @@ public:
                 axis += static_cast<std::ptrdiff_t>(rank);
 
             if (axis < 0 || axis >= static_cast<std::ptrdiff_t>(rank))
-                throw std::invalid_argument("Eje fuera de rango");
+                throw std::out_of_range("Eje fuera de rango");
 
             const auto position = static_cast<std::size_t>(axis);
 
