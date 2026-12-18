@@ -411,6 +411,7 @@ auto unary_op(const Tensor<T>& input, Op operation)
     }
 
 
+    const auto& layout = detail::TensorAccess<T>::layout(input);
     const auto plan = detail::IterationPlan<1>::make(
         input.shape(),
         std::array<detail::IterationOperand, 1>{{
