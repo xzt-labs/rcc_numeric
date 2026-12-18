@@ -296,6 +296,13 @@ int main() {
     try { (void)layout_view.data_ptr(); }
     catch (const std::logic_error&) { raw_pointer_rejected = true; }
     assert(raw_pointer_rejected);
+    auto cloned_layout = layout_view.clone();
+    assert(cloned_layout.is_contiguous());
+    assert(cloned_layout.shape() == layout_view.shape());
+    assert(cloned_layout.at({0, 1}) == layout_view.at({0, 1}));
+    cloned_layout.at({0, 0}) = -99.0f;
+    assert(layout_source.at({0, 0}) == 1.0f);
+
     auto materialized = layout_view.contiguous();
     assert(materialized.is_contiguous());
     assert(materialized.shape() == std::vector<std::size_t>({3, 2}));
