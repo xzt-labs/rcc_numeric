@@ -44,12 +44,12 @@ template<class T,class F> void emit(const char* dtype,const char* name,std::size
     std::cout<<dtype<<','<<name<<','<<n<<','<<std::setprecision(12)<<result.first<<','<<std::setprecision(20)<<result.second<<'\n';
 }
 template<class T> void run_dtype(const char* dtype,const BenchConfig& c){
-    {rcc::Tensor<T> a({c.r2,256}),b({256});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"2d_trailing_vector",c.r2*256,c,[&]{return rcc::add(a,b);});}
-    {rcc::Tensor<T> a({c.r2,1}),b({1,256});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"2d_two_axis",c.r2*256,c,[&]{return rcc::add(a,b);});}
-    {rcc::Tensor<T> a({c.r3,32,64}),b({64});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"3d_trailing_vector",c.r3*32*64,c,[&]{return rcc::add(a,b);});}
-    {rcc::Tensor<T> a({c.r3,32,64}),b({c.r3,1,1});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"3d_leading_axis",c.r3*32*64,c,[&]{return rcc::add(a,b);});}
-    {rcc::Tensor<T> a({c.r4,1,32,1}),b({1,16,1,16});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"4d_multi_axis",c.r4*8192,c,[&]{return rcc::add(a,b);});}
-    {rcc::Tensor<T> a({c.r5,1,16,1,8}),b({1,8,1,8,1});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"5d_multi_axis",c.r5*8192,c,[&]{return rcc::add(a,b);});}
-    {rcc::Tensor<T> a({16,c.rp,64}),b({64});a.fill(T(1.25));b.fill(T(2.5));auto p=a.permute({1,0,2});emit<T>(dtype,"3d_permuted_view",c.rp*1024,c,[&]{return rcc::add(p,b);});}
+    if(selected(dtype,"2d_trailing_vector")) {rcc::Tensor<T> a({c.r2,256}),b({256});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"2d_trailing_vector",c.r2*256,c,[&]{return rcc::add(a,b);});}
+    if(selected(dtype,"2d_two_axis")) {rcc::Tensor<T> a({c.r2,1}),b({1,256});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"2d_two_axis",c.r2*256,c,[&]{return rcc::add(a,b);});}
+    if(selected(dtype,"3d_trailing_vector")) {rcc::Tensor<T> a({c.r3,32,64}),b({64});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"3d_trailing_vector",c.r3*32*64,c,[&]{return rcc::add(a,b);});}
+    if(selected(dtype,"3d_leading_axis")) {rcc::Tensor<T> a({c.r3,32,64}),b({c.r3,1,1});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"3d_leading_axis",c.r3*32*64,c,[&]{return rcc::add(a,b);});}
+    if(selected(dtype,"4d_multi_axis")) {rcc::Tensor<T> a({c.r4,1,32,1}),b({1,16,1,16});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"4d_multi_axis",c.r4*8192,c,[&]{return rcc::add(a,b);});}
+    if(selected(dtype,"5d_multi_axis")) {rcc::Tensor<T> a({c.r5,1,16,1,8}),b({1,8,1,8,1});a.fill(T(1.25));b.fill(T(2.5));emit<T>(dtype,"5d_multi_axis",c.r5*8192,c,[&]{return rcc::add(a,b);});}
+    if(selected(dtype,"3d_permuted_view")) {rcc::Tensor<T> a({16,c.rp,64}),b({64});a.fill(T(1.25));b.fill(T(2.5));auto p=a.permute({1,0,2});emit<T>(dtype,"3d_permuted_view",c.rp*1024,c,[&]{return rcc::add(p,b);});}
 }
 int main(){try{auto c=config();std::cout<<"dtype,case,elements,median_us,checksum\n";run_dtype<float>("float32",c);run_dtype<double>("float64",c);}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}return 0;}
