@@ -62,16 +62,18 @@ void transposed_contiguous_unary_kernel(
     Function&& function
 ) {
     auto&& fn = function;
-    for (std::size_t column_base = 0; column_base < columns;
-         column_base += BlockSize) {
-        const auto column_end =
-            column_base + (columns - column_base < BlockSize
-                ? columns - column_base : BlockSize);
-        for (std::size_t row_base = 0; row_base < rows;
-             row_base += BlockSize) {
-            const auto row_end =
-                row_base + (rows - row_base < BlockSize
-                    ? rows - row_base : BlockSize);
+    // Keep destination tiles in row-major order. This avoids jumping
+    // between distant output rows for each column tile.
+    for (std::size_t row_base = 0; row_base < rows;
+         row_base += BlockSize) {
+        const auto row_end =
+            row_base + (rows - row_base < BlockSize
+                ? rows - row_base : BlockSize);
+        for (std::size_t column_base = 0; column_base < columns;
+             column_base += BlockSize) {
+            const auto column_end =
+                column_base + (columns - column_base < BlockSize
+                    ? columns - column_base : BlockSize);
             Out tile[BlockSize * BlockSize];
 
             // Source reads are contiguous along the physical row dimension.
