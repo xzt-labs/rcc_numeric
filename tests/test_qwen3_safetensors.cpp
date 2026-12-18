@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
     const std::string invalid_path = "/tmp/rcc_safetensors_invalid.bin";
 
     const std::string valid_header =
-        R"({"__metadata__":{"format":"pt"},"bf":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]},"scalar":{"dtype":"F32","shape":[],"data_offsets":[4,8]}})";
+        R"({"__metadata__":{"format":"pt"},"bf":{"dtype":"BF16","shape":[2],"data_offsets":[0,4]},"scalar":{"dtype":"F32","shape":[],"data_offsets":[4,8]}})" + "    ";
     write_fixture(valid_path, valid_header,
         {0xc0, 0x3f, 0x00, 0xc0, 0x00, 0x00, 0xc0, 0x3f});
 
@@ -63,6 +63,18 @@ int main(int argc, char** argv) {
     try { (void)file.read_f32("bf", 1); }
     catch (const std::length_error&) { rejected = true; }
     assert(rejected);
+
+    rejected = false;
+    try { (void)io::SafeTensorFile(valid_path, 1); }
+    catch (const std::length_error&) { rejected = true; }
+    assert(rejected);
+
+    // Zero-sized tensors are valid and consume no payload bytes.
+    write_fixture(valid_path,
+        R"({"empty":{"dtype":"BF16","shape":[0,3],"data_offsets":[0,0]}})", {});
+    io::SafeTensorFile empty_file(valid_path);
+    assert(empty_file.tensor("empty").elements() == 0);
+    assert(empty_file.read_f32("empty").empty());
 
     // Header length beyond file boundary.
     {
