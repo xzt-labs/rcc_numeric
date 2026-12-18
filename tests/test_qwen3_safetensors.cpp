@@ -150,7 +150,7 @@ int main(int argc, char** argv) {
     const auto config_value = json::Parser(config_json).parse();
     assert(config_value.at("model_type").as_string() == "qwen3");
     const auto& object = config_value.as_object();
-    assert(object.size() == 17);
+    assert(object.size() == 18);
 
     const std::string config_path = "/tmp/rcc_qwen3_config_test.json";
     {
