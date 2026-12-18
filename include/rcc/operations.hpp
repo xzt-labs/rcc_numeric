@@ -4,7 +4,6 @@
 #include "detail/iteration_plan.hpp"
 #include "detail/tensor_access.hpp"
 #include "detail/elementwise_kernel.hpp"
-#include "detail/sqrt_simd_kernel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -421,15 +420,9 @@ auto unary_op(const Tensor<T>& input, Op operation)
         Out* output_data = preserve_fortran_order
             ? detail::TensorAccess<Out>::storage_data(result)
             : result.data_ptr();
-        if constexpr (std::is_same_v<std::decay_t<Op>, detail::SqrtOperation>) {
-            detail::contiguous_sqrt_kernel<Out>(
-                element_count, input_data, output_data
-            );
-        } else {
-            detail::contiguous_unary_kernel<Out>(
-                element_count, input_data, output_data, operation
-            );
-        }
+        detail::contiguous_unary_kernel<Out>(
+            element_count, input_data, output_data, operation
+        );
         return result;
     }
 
