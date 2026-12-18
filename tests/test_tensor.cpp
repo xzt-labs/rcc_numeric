@@ -58,11 +58,11 @@ int main() {
         row_offsets.push_back(offsets);
     });
     assert(row_offsets.size() == 6);
-    assert(row_offsets[0] == std::array<std::ptrdiff_t, 2>{0, 1});
-    assert(row_offsets[1] == std::array<std::ptrdiff_t, 2>{1, 2});
-    assert(row_offsets[2] == std::array<std::ptrdiff_t, 2>{2, 3});
-    assert(row_offsets[3] == std::array<std::ptrdiff_t, 2>{3, 1});
-    assert(row_offsets[5] == std::array<std::ptrdiff_t, 2>{5, 3});
+    assert((row_offsets[0] == std::array<std::ptrdiff_t, 2>{0, 1}));
+    assert((row_offsets[1] == std::array<std::ptrdiff_t, 2>{1, 2}));
+    assert((row_offsets[2] == std::array<std::ptrdiff_t, 2>{2, 3}));
+    assert((row_offsets[3] == std::array<std::ptrdiff_t, 2>{3, 1}));
+    assert((row_offsets[5] == std::array<std::ptrdiff_t, 2>{5, 3}));
 
     rcc::detail::TensorLayout plan_column({2, 1}, {4, 4}, 0);
     rcc::detail::TensorLayout plan_row_outer({1, 3}, {12, 4}, 0);
