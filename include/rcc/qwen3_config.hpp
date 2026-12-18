@@ -20,6 +20,7 @@ struct Qwen3Config {
     std::string model_type;
     std::string architecture;
     std::string torch_dtype;
+    std::string hidden_act;
     std::size_t vocab_size = 0;
     std::size_t hidden_size = 0;
     std::size_t intermediate_size = 0;
@@ -51,6 +52,7 @@ struct Qwen3Config {
             throw std::invalid_argument("Qwen3 architectures must contain one model class");
         config.architecture = architectures.front().as_string();
         config.torch_dtype = root.at("torch_dtype").as_string();
+        config.hidden_act = root.at("hidden_act").as_string();
         config.vocab_size = size_field(root, "vocab_size");
         config.hidden_size = size_field(root, "hidden_size");
         config.intermediate_size = size_field(root, "intermediate_size");
@@ -66,6 +68,14 @@ struct Qwen3Config {
         config.attention_bias = root.at("attention_bias").as_bool();
         config.use_cache = root.at("use_cache").as_bool();
 
+        if (const auto* rope_scaling = root.find("rope_scaling")) {
+            if (!rope_scaling->is_null())
+                throw std::invalid_argument("Qwen3 rope_scaling is not supported by this loader stage");
+        }
+        if (const auto* sliding = root.find("use_sliding_window")) {
+            if (!sliding->is_bool() || sliding->as_bool())
+                throw std::invalid_argument("Qwen3 sliding-window attention is not supported");
+        }
         if (config.num_attention_heads == 0 ||
             config.hidden_size % config.num_attention_heads != 0)
             throw std::invalid_argument("Qwen3 hidden_size must divide evenly by attention heads");
@@ -84,10 +94,16 @@ struct Qwen3Config {
             throw std::invalid_argument("Unsupported model architecture; expected Qwen3ForCausalLM");
         if (torch_dtype != "bfloat16")
             throw std::invalid_argument("Qwen3 reference checkpoint must declare bfloat16");
+        if (hidden_act != "silu")
+            throw std::invalid_argument("Qwen3 activation must be SiLU");
         if (vocab_size == 0 || hidden_size == 0 || intermediate_size == 0 ||
             num_hidden_layers == 0 || num_attention_heads == 0 ||
             num_key_value_heads == 0 || max_position_embeddings == 0)
             throw std::invalid_argument("Qwen3 dimensions must be positive");
+        if (vocab_size > 1000000 || hidden_size > 65536 ||
+            intermediate_size > 262144 || num_hidden_layers > 512 ||
+            num_attention_heads > 1024 || max_position_embeddings > 10000000)
+            throw std::length_error("Qwen3 config exceeds loader safety limits");
         if (hidden_size % num_attention_heads != 0 ||
             head_dim != hidden_size / num_attention_heads ||
             num_attention_heads % num_key_value_heads != 0)
