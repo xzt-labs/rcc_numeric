@@ -98,6 +98,11 @@ int main() {
     catch (const std::out_of_range&) { invalid = true; }
     assert(invalid);
 
+    invalid = false;
+    try { padded.squeeze({5}); }
+    catch (const std::out_of_range&) { invalid = true; }
+    assert(invalid);
+
     std::cout << "VALIDACION DE EJES Y ERRORES: OK\n";
     std::cout << "TODAS LAS PRUEBAS SHAPE MANIPULATION: OK\n";
 }
