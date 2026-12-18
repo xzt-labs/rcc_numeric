@@ -1,0 +1,250 @@
+#include "rcc/linalg.hpp"
+
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
+#include <vector>
+
+int main() {
+    using namespace rcc;
+
+    Tensor<float> a({2, 3}, {1, 2, 3, 4, 5, 6});
+    auto total = sum(a);
+    static_assert(std::is_same_v<decltype(total), Tensor<float>>);
+    assert(total.shape().empty());
+    assert(total.at({}) == 21.0f);
+
+    auto row_sums = sum(a, 1);
+    assert(row_sums.shape() == std::vector<std::size_t>({2}));
+    assert(row_sums.at({0}) == 6.0f);
+    assert(row_sums.at({1}) == 15.0f);
+
+    auto column_sums = sum(a, -2);
+    assert(column_sums.shape() == std::vector<std::size_t>({3}));
+    assert(column_sums.at({0}) == 5.0f);
+    assert(column_sums.at({1}) == 7.0f);
+    assert(column_sums.at({2}) == 9.0f);
+
+    Tensor<int> integers({3}, {1, 2, 3});
+    auto integer_sum = sum(integers);
+    static_assert(std::is_same_v<decltype(integer_sum), Tensor<std::int64_t>>);
+    assert(integer_sum.at({}) == 6);
+
+    auto average = mean(a);
+    assert(std::abs(average.at({}) - 3.5f) < 1e-6f);
+    auto row_average = mean(a, 1);
+    assert(std::abs(row_average.at({0}) - 2.0f) < 1e-6f);
+    assert(std::abs(row_average.at({1}) - 5.0f) < 1e-6f);
+
+    auto population_variance = variance(a);
+    assert(std::abs(population_variance.at({}) - (35.0f / 12.0f)) < 1e-5f);
+    auto row_variance = variance(a, 1);
+    assert(std::abs(row_variance.at({0}) - (2.0f / 3.0f)) < 1e-5f);
+    assert(std::abs(row_variance.at({1}) - (2.0f / 3.0f)) < 1e-5f);
+    auto column_variance = variance(a, 0);
+    assert(std::abs(column_variance.at({0}) - 2.25f) < 1e-6f);
+    auto row_stddev = stddev(a, 1);
+    assert(std::abs(row_stddev.at({0}) - std::sqrt(2.0f / 3.0f)) < 1e-5f);
+
+    assert(min(a).at({}) == 1.0f);
+    assert(max(a).at({}) == 6.0f);
+    auto row_min = min(a, 1);
+    auto row_max = max(a, 1);
+    assert(row_min.at({0}) == 1.0f);
+    assert(row_min.at({1}) == 4.0f);
+    assert(row_max.at({0}) == 3.0f);
+    assert(row_max.at({1}) == 6.0f);
+    auto column_min = min(a, 0);
+    auto column_max = max(a, 0);
+    assert(column_min.at({0}) == 1.0f);
+    assert(column_min.at({2}) == 3.0f);
+    assert(column_max.at({0}) == 4.0f);
+    assert(column_max.at({2}) == 6.0f);
+
+    // min/max propagate any NaN in the complete reduction slice.
+    const double quiet_nan = std::numeric_limits<double>::quiet_NaN();
+    Tensor<double> nan_extremes({2, 2}, {1.0, quiet_nan, -3.0, 4.0});
+    assert(std::isnan(min(nan_extremes).at({})));
+    assert(std::isnan(max(nan_extremes).at({})));
+    const auto nan_row_min = min(nan_extremes, 1);
+    const auto nan_row_max = max(nan_extremes, 1);
+    assert(std::isnan(nan_row_min.at({0})));
+    assert(std::isnan(nan_row_max.at({0})));
+    assert(nan_row_min.at({1}) == -3.0);
+    assert(nan_row_max.at({1}) == 4.0);
+
+    // Reducciones sobre una vista no contigua.
+    auto transposed = a.transpose();
+    auto transposed_sums = sum(transposed, 1);
+    assert(transposed_sums.shape() == std::vector<std::size_t>({3}));
+    assert(transposed_sums.at({0}) == 5.0f);
+    assert(transposed_sums.at({2}) == 9.0f);
+
+    // Escalares y tensores vacios.
+    Tensor<double> scalar({}, {4.5});
+    assert(sum(scalar).at({}) == 4.5);
+    Tensor<float> empty({2, 0, 3});
+    assert(sum(empty).at({}) == 0.0f);
+    auto empty_axis_sum = sum(empty, 1);
+    assert(empty_axis_sum.shape() == std::vector<std::size_t>({2, 3}));
+    for (std::size_t i = 0; i < empty_axis_sum.size(); ++i)
+        assert(empty_axis_sum.at(unravel_index(i, empty_axis_sum.shape())) == 0.0f);
+
+    auto expect_domain = [](auto&& fn) {
+        bool caught = false;
+        try { fn(); } catch (const std::domain_error&) { caught = true; }
+        assert(caught);
+    };
+    auto expect_invalid = [](auto&& fn) {
+        bool caught = false;
+        try { fn(); } catch (const std::invalid_argument&) { caught = true; }
+        assert(caught);
+    };
+    auto expect_range = [](auto&& fn) {
+        bool caught = false;
+        try { fn(); } catch (const std::out_of_range&) { caught = true; }
+        assert(caught);
+    };
+
+    expect_domain([&] { (void)mean(empty); });
+    expect_domain([&] { (void)mean(empty, 1); });
+    expect_domain([&] { (void)variance(empty); });
+    expect_domain([&] { (void)variance(empty, 1); });
+    expect_domain([&] { (void)min(empty); });
+    expect_domain([&] { (void)max(empty); });
+    expect_domain([&] { (void)min(empty, 1); });
+    expect_domain([&] { (void)max(empty, 1); });
+    expect_invalid([&] { (void)min(scalar, 0); });
+    expect_invalid([&] { (void)max(scalar, 0); });
+    expect_invalid([&] { (void)sum(scalar, 0); });
+    expect_range([&] { (void)sum(a, 2); });
+    expect_range([&] {
+        (void)sum(a, std::numeric_limits<std::ptrdiff_t>::min());
+    });
+    expect_range([&] {
+        (void)mean(a, std::numeric_limits<std::ptrdiff_t>::min());
+    });
+
+    Tensor<float> left({2, 3}, {1, 2, 3, 4, 5, 6});
+    Tensor<float> right({3, 2}, {7, 8, 9, 10, 11, 12});
+    auto product = matmul(left, right);
+    assert(product.shape() == std::vector<std::size_t>({2, 2}));
+    assert(product.at({0, 0}) == 58.0f);
+    assert(product.at({0, 1}) == 64.0f);
+    assert(product.at({1, 0}) == 139.0f);
+    assert(product.at({1, 1}) == 154.0f);
+
+    Tensor<float> right_base({2, 3}, {7, 8, 9, 10, 11, 12});
+    auto product_transposed = matmul(left, right_base.transpose());
+    assert(product_transposed.at({0, 0}) == 50.0f);
+    assert(product_transposed.at({0, 1}) == 68.0f);
+    assert(product_transposed.at({1, 0}) == 122.0f);
+    assert(product_transposed.at({1, 1}) == 167.0f);
+
+    Tensor<float> zero_inner_left({2, 0});
+    Tensor<float> zero_inner_right({0, 3});
+    auto zero_inner = matmul(zero_inner_left, zero_inner_right);
+    assert(zero_inner.shape() == std::vector<std::size_t>({2, 3}));
+    for (std::size_t i = 0; i < zero_inner.size(); ++i)
+        assert(zero_inner.at(unravel_index(i, zero_inner.shape())) == 0.0f);
+
+    // Batched matmul with broadcasting across leading batch dimensions.
+    Tensor<float> batched_left(
+        {2, 1, 2, 3},
+        {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+    );
+    Tensor<float> batched_right(
+        {1, 4, 3, 2},
+        {
+            1, 0, 0, 1, 1, 1,
+            1, 0, 0, 1, 1, 1,
+            1, 0, 0, 1, 1, 1,
+            1, 0, 0, 1, 1, 1
+        }
+    );
+    auto batched_product = matmul(batched_left, batched_right);
+    assert(batched_product.shape() ==
+           std::vector<std::size_t>({2, 4, 2, 2}));
+    for (std::size_t batch = 0; batch < 2; ++batch) {
+        for (std::size_t repeated = 0; repeated < 4; ++repeated) {
+            assert(batched_product.at({batch, repeated, 0, 0}) ==
+                   (batch == 0 ? 4.0f : 16.0f));
+            assert(batched_product.at({batch, repeated, 0, 1}) ==
+                   (batch == 0 ? 5.0f : 17.0f));
+            assert(batched_product.at({batch, repeated, 1, 0}) ==
+                   (batch == 0 ? 10.0f : 22.0f));
+            assert(batched_product.at({batch, repeated, 1, 1}) ==
+                   (batch == 0 ? 11.0f : 23.0f));
+        }
+    }
+
+    // Vector/vector, vector/matrix and matrix/vector promotion.
+    Tensor<float> vector({3}, {1, 2, 3});
+    auto dot_product = matmul(vector, vector);
+    assert(dot_product.shape().empty());
+    assert(dot_product.at({}) == 14.0f);
+
+    auto vector_matrix = matmul(vector, right);
+    assert(vector_matrix.shape() == std::vector<std::size_t>({2}));
+    assert(vector_matrix.at({0}) == 58.0f);
+    assert(vector_matrix.at({1}) == 64.0f);
+
+    auto matrix_vector = matmul(left, vector);
+    assert(matrix_vector.shape() == std::vector<std::size_t>({2}));
+    assert(matrix_vector.at({0}) == 14.0f);
+    assert(matrix_vector.at({1}) == 32.0f);
+
+    auto batched_vector_matrix = matmul(vector, batched_right);
+    assert(batched_vector_matrix.shape() ==
+           std::vector<std::size_t>({1, 4, 2}));
+    for (std::size_t repeated = 0; repeated < 4; ++repeated) {
+        assert(batched_vector_matrix.at({0, repeated, 0}) == 4.0f);
+        assert(batched_vector_matrix.at({0, repeated, 1}) == 5.0f);
+    }
+
+    auto batched_matrix_vector = matmul(batched_left, vector);
+    assert(batched_matrix_vector.shape() ==
+           std::vector<std::size_t>({2, 1, 2}));
+    assert(batched_matrix_vector.at({0, 0, 0}) == 14.0f);
+    assert(batched_matrix_vector.at({0, 0, 1}) == 32.0f);
+    assert(batched_matrix_vector.at({1, 0, 0}) == 50.0f);
+    assert(batched_matrix_vector.at({1, 0, 1}) == 68.0f);
+
+    expect_invalid([&] { (void)matmul(left, left); });
+    expect_invalid([&] { (void)matmul(a, Tensor<float>({4})); });
+    expect_invalid([&] {
+        Tensor<float> scalar_operand({}, {2.0f});
+        (void)matmul(scalar_operand, vector);
+    });
+    expect_invalid([&] {
+        (void)matmul(
+            Tensor<float>({2, 2, 3}),
+            Tensor<float>({4, 3, 2})
+        );
+    });
+
+    // Extreme finite values must not overflow mean/stddev intermediates.
+    const double largest = std::numeric_limits<double>::max();
+    Tensor<double> extreme_values({2}, {largest, -largest});
+    assert(mean(extreme_values).at({}) == 0.0);
+    assert(std::isinf(variance(extreme_values).at({})));
+    assert(std::abs(stddev(extreme_values).at({}) / largest - 1.0) < 1e-15);
+
+    Tensor<double> constant_extreme({2}, {largest, largest});
+    assert(variance(constant_extreme).at({}) == 0.0);
+    assert(stddev(constant_extreme).at({}) == 0.0);
+
+    Tensor<double> non_finite_values(
+        {2}, {std::numeric_limits<double>::infinity(), 1.0}
+    );
+    assert(std::isnan(variance(non_finite_values).at({})));
+    assert(std::isinf(mean(non_finite_values).at({})));
+
+    std::cout << "REDUCCIONES: OK\n";
+    std::cout << "MATMUL 2D: OK\n";
+    std::cout << "CASOS LIMITE Y VISTAS: OK\n";
+    std::cout << "TODAS LAS PRUEBAS LINALG: OK\n";
+}
