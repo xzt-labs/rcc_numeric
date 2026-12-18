@@ -16,11 +16,12 @@ int main() {
     for (std::size_t i = 0; i < bytes.size(); ++i)
         vocab.emplace(bytes[i], static_cast<std::int32_t>(i));
     vocab.emplace("hi", 256);
+    vocab.emplace("12", 257);
 
     Qwen3Tokenizer::AddedTokens added{
-        {"<|im_end|>", {257, true, false, false, false, false}},
-        {"<think>", {258, false, false, false, false, false}},
-        {"<tool_call>", {259, false, false, false, false, false}}
+        {"<|im_end|>", {258, true, false, false, false, false}},
+        {"<think>", {259, false, false, false, false, false}},
+        {"<tool_call>", {260, false, false, false, false, false}}
     };
     Qwen3Tokenizer tokenizer(
         std::move(vocab), {{"h", "i"}}, std::move(added)
@@ -31,6 +32,10 @@ int main() {
     assert(tokenizer.decode(merged) == "hi");
 
     const std::string spanish = "¿Qué tal? Acción, pingüino y ñandú.";
+    const auto digits = tokenizer.encode("12");
+    assert(digits.size() == 2);
+    assert(tokenizer.decode(digits) == "12");
+
     const auto spanish_ids = tokenizer.encode(spanish);
     assert(tokenizer.decode(spanish_ids) == spanish);
 
@@ -44,7 +49,7 @@ int main() {
 
     const auto with_special = tokenizer.encode("A<|im_end|>B");
     assert(with_special.size() >= 3);
-    assert(with_special[with_special.size() - 2] == 257);
+    assert(with_special[with_special.size() - 2] == 258);
     assert(tokenizer.decode(with_special) == "A<|im_end|>B");
     assert(tokenizer.decode(with_special, true) == "AB");
 
@@ -74,7 +79,7 @@ int main() {
     }
 
     const auto lookalike = tokenizer.encode("<|im_end|x>");
-    for (const auto id : lookalike) assert(id != 257);
+    for (const auto id : lookalike) assert(id != 258);
 
     assert(tokenizer.encode("").empty());
     assert(tokenizer.decode({}).empty());
