@@ -324,7 +324,11 @@ public:
                         static_cast<long double>(
                             std::numeric_limits<U>::max()
                         ) + 1.0L;
-                    if (value < lower || value >= upper)
+                    // C++ truncates floating values toward zero before
+                    // checking representability. Validate the truncated value,
+                    // not the original fraction (e.g. INT_MIN - 0.9 is valid).
+                    const long double truncated = std::trunc(value);
+                    if (truncated < lower || truncated >= upper)
                         throw std::overflow_error(
                             "Conversion flotante-entero fuera de rango"
                         );
