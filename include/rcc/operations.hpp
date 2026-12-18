@@ -219,6 +219,7 @@ Tensor<Out> binary_op_as(
     );
 
     Tensor<Out> result(output_shape);
+    const std::size_t output_size = result.size();
 
     // Fast path: identical shapes and contiguous storage need no index
     // reconstruction, broadcasting, or per-element bounds checks.
@@ -227,7 +228,7 @@ Tensor<Out> binary_op_as(
         const A* a_data = a.data_ptr();
         const B* b_data = b.data_ptr();
         Out* out_data = result.data_ptr();
-        for (std::size_t i = 0; i < result.size(); ++i) {
+        for (std::size_t i = 0; i < output_size; ++i) {
             out_data[i] = operation(
                 static_cast<Out>(a_data[i]),
                 static_cast<Out>(b_data[i])
@@ -236,7 +237,7 @@ Tensor<Out> binary_op_as(
         return result;
     }
 
-    for (std::size_t i = 0; i < result.size(); ++i) {
+    for (std::size_t i = 0; i < output_size; ++i) {
         const auto out_index = unravel_index(i, output_shape);
 
         const auto index_a = broadcast_index(out_index, a.shape());
@@ -290,13 +291,14 @@ Tensor<Out> scalar_op_as(
     Op operation
 ) {
     Tensor<Out> result(tensor.shape());
+    const std::size_t element_count = tensor.size();
     const Out converted_scalar = static_cast<Out>(scalar);
 
     // Fast path for contiguous tensors. Keep the indexed fallback for views.
     if (tensor.is_contiguous()) {
         const T* input_data = tensor.data_ptr();
         Out* output_data = result.data_ptr();
-        for (std::size_t i = 0; i < tensor.size(); ++i) {
+        for (std::size_t i = 0; i < element_count; ++i) {
             output_data[i] = operation(
                 static_cast<Out>(input_data[i]), converted_scalar
             );
@@ -304,7 +306,7 @@ Tensor<Out> scalar_op_as(
         return result;
     }
 
-    for (std::size_t i = 0; i < tensor.size(); ++i) {
+    for (std::size_t i = 0; i < element_count; ++i) {
         const auto index = unravel_index(i, tensor.shape());
         const Out value = static_cast<Out>(tensor.at(index));
 
@@ -359,19 +361,20 @@ auto unary_op(const Tensor<T>& input, Op operation)
     using Out = unary_dtype_t<T>;
 
     Tensor<Out> result(input.shape());
+    const std::size_t element_count = input.size();
 
     // Fast path for contiguous storage; non-contiguous views retain the
     // stride-aware indexed implementation below.
     if (input.is_contiguous()) {
         const T* input_data = input.data_ptr();
         Out* output_data = result.data_ptr();
-        for (std::size_t i = 0; i < input.size(); ++i) {
+        for (std::size_t i = 0; i < element_count; ++i) {
             output_data[i] = operation(static_cast<Out>(input_data[i]));
         }
         return result;
     }
 
-    for (std::size_t i = 0; i < input.size(); ++i) {
+    for (std::size_t i = 0; i < element_count; ++i) {
         const auto index = unravel_index(i, input.shape());
 
         result.at(index) = operation(
