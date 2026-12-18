@@ -17,6 +17,7 @@ namespace detail {
 struct IterationOperand {
     const TensorLayout* layout = nullptr;
     std::size_t element_size = 0;
+    std::size_t storage_size = 0;
 };
 
 struct OperandIteration {
@@ -183,8 +184,10 @@ private:
                 );
             if (layout->shape().size() != layout->strides().size())
                 throw std::invalid_argument("Invalid operand layout");
-            if (layout->offset() < 0)
-                throw std::invalid_argument("Negative operand offset");
+            if (layout->offset() < 0 ||
+                static_cast<std::size_t>(layout->offset()) >
+                    operands[operand].storage_size)
+                throw std::invalid_argument("Operand offset outside storage");
 
             auto& prepared = operands_[operand];
             prepared.initial_offset = layout->offset();
@@ -228,6 +231,11 @@ private:
                         )
                     );
                 }
+                if (static_cast<std::size_t>(maximum_offset) >=
+                    operands[operand].storage_size)
+                    throw std::out_of_range(
+                        "IterationPlan operand exceeds storage bounds"
+                    );
             }
         }
     }
