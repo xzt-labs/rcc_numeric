@@ -249,6 +249,31 @@ int main() {
     assert(std::abs(extreme_rms.at({0}) - 1.0) < 1e-12);
     assert(std::abs(extreme_rms.at({1}) - 1.0) < 1e-12);
 
+    // Non-finite values must not be hidden by a zero row scale.
+    const double normalization_nan =
+        std::numeric_limits<double>::quiet_NaN();
+    const double normalization_infinity =
+        std::numeric_limits<double>::infinity();
+    Tensor<double> nan_first_norm_input({2}, {normalization_nan, 0.0});
+    auto nan_first_layer = layer_norm(
+        nan_first_norm_input, unit_scale, zero_bias
+    );
+    auto nan_first_rms = rms_norm(nan_first_norm_input, unit_scale);
+    for (std::size_t i = 0; i < 2; ++i) {
+        assert(std::isnan(nan_first_layer.at({i})));
+        assert(std::isnan(nan_first_rms.at({i})));
+    }
+
+    Tensor<double> infinite_norm_input({2}, {normalization_infinity, 0.0});
+    auto infinite_layer = layer_norm(
+        infinite_norm_input, unit_scale, zero_bias
+    );
+    auto infinite_rms = rms_norm(infinite_norm_input, unit_scale);
+    for (std::size_t i = 0; i < 2; ++i) {
+        assert(std::isnan(infinite_layer.at({i})));
+        assert(std::isnan(infinite_rms.at({i})));
+    }
+
     // Tiny finite values retain their scale instead of collapsing to zero.
     Tensor<double> tiny_values({2}, {1e-160, -1e-160});
     auto tiny_layer_norm = layer_norm(
