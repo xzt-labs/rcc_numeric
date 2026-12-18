@@ -12,8 +12,11 @@ runtime. This benchmark does not create or imply a Python API for RCC.
 - Identical deterministic float32 input matrices are passed to every backend.
 - RCC output and every library output are checked against NumPy with
   `rtol=2e-4`, `atol=2e-4`.
-- Single-thread execution is requested through common BLAS/OpenMP environment
-  variables before numerical libraries are imported.
+- Single-thread execution is enforced after imports with `threadpoolctl` and
+  verified by recording the active thread pools in the JSON report.
+- The requested repetition count is used for every matrix size; it is not silently
+  reduced for larger matrices.
+- Both C++ and Python use the nearest-rank p95 definition.
 - JAX and Numba compilation is excluded from steady-state timings by a warmup call.
 - The report records library versions, platform, timing statistics, GFLOP/s and
   numerical error.
@@ -32,20 +35,28 @@ From the repository root:
 python3 -m venv .venv-bench
 . .venv-bench/bin/activate
 python -m pip install --upgrade pip
-python -m pip install numpy
-# Optional comparison backends:
-python -m pip install scipy numba
+python -m pip install numpy scipy numba threadpoolctl
 # Install PyTorch and JAX only if desired; their packages are substantially larger.
 
-g++ -O3 -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic \
+g++ -O3 -march=native -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic \
   -I include benchmarks/cpp_python/rcc_matmul_runner.cpp \
   -o /tmp/rcc_matmul_runner
+
+g++ -O3 -march=native -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic \
+  -I include benchmarks/cpp_python/rcc_matmul_blocked_runner.cpp \
+  -o /tmp/rcc_matmul_blocked_runner
 
 python benchmarks/cpp_python/benchmark_matmul.py \
   --runner /tmp/rcc_matmul_runner \
   --sizes 32,64,128,192,256 \
   --repeats 7 \
   --output benchmarks/cpp_python/results/matmul-single-thread.json
+
+python benchmarks/cpp_python/benchmark_matmul.py \
+  --runner /tmp/rcc_matmul_blocked_runner \
+  --sizes 32,64,128,192,256 \
+  --repeats 21 \
+  --output benchmarks/cpp_python/results/matmul-blocked-single-thread.json
 ```
 
 If the compiler reports unresolved ICU symbols, use the repository's CMake build
@@ -69,7 +80,7 @@ headers and build environment.
 
 | Operation | RCC implementation | Python references |
 |---|---|---|
-| 2D contiguous float32 matmul | `rcc::matmul` | NumPy, SciPy `sgemm`, PyTorch, JAX, Numba |
+| 2D contiguous float32 matmul | `rcc::matmul`, experimental tile-32 blocked runner | NumPy, SciPy `sgemm`, PyTorch, JAX, Numba |
 
 The next operations should be added only after matching the exact RCC and reference
 semantics: elementwise arithmetic, unary math, reductions/statistics, activations,
