@@ -3,6 +3,9 @@
 #include "safetensors.hpp"
 
 #include <cstddef>
+#include <fstream>
+#include <iterator>
+#include <limits>
 #include <cstdint>
 #include <map>
 #include <stdexcept>
