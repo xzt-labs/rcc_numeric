@@ -319,7 +319,7 @@ public:
             if (!added_ids.insert(id).second)
                 throw std::invalid_argument("ID de added token duplicado");
             slot = item.first;
-            added_token_order_.push_back(item.first);
+            added_ids_.insert(id);
             if (item.second.special) special_ids_.insert(id);
         }
         for (std::size_t rank = 0; rank < merges.size(); ++rank) {
@@ -416,8 +416,8 @@ public:
             if (id < 0 || static_cast<std::size_t>(id) >= id_to_token_.size() ||
                 id_to_token_[static_cast<std::size_t>(id)].empty())
                 throw std::out_of_range("ID desconocido al decodificar");
-            if (special_ids_.count(id) != 0) {
-                if (!skip_special_tokens)
+            if (added_ids_.count(id) != 0) {
+                if (!skip_special_tokens || special_ids_.count(id) == 0)
                     bytes += id_to_token_[static_cast<std::size_t>(id)];
                 continue;
             }
@@ -442,7 +442,7 @@ private:
     std::map<std::string, std::size_t> merge_ranks_;
     std::map<std::string, unsigned char> byte_decoder_;
     std::array<std::string, 256> byte_encoder_;
-    std::vector<std::string> added_token_order_;
+    std::set<std::int32_t> added_ids_;
     std::vector<std::string> added_token_order_sorted_;
     std::set<std::int32_t> special_ids_;
     const icu::Normalizer2* normalizer_ = nullptr;
