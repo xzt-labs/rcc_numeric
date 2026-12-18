@@ -1,6 +1,7 @@
 #pragma once
 
 #include "storage.hpp"
+#include "detail/tensor_layout.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -117,21 +118,21 @@ private:
     std::ptrdiff_t checked_offset(
         const std::vector<std::size_t>& indices
     ) const {
-        if (indices.size() != shape_.size())
+        if (indices.size() != layout_.shape().size())
             throw std::invalid_argument("Cantidad de indices incorrecta");
 
-        std::ptrdiff_t position = offset_;
+        std::ptrdiff_t position = layout_.offset();
 
         for (std::size_t i = 0; i < indices.size(); ++i) {
-            if (indices[i] >= shape_[i])
+            if (indices[i] >= layout_.shape()[i])
                 throw std::out_of_range("Indice fuera de rango");
 
-            if (strides_[i] < 0 ||
-                strides_[i] % static_cast<std::ptrdiff_t>(sizeof(T)) != 0)
+            if (layout_.strides()[i] < 0 ||
+                layout_.strides()[i] % static_cast<std::ptrdiff_t>(sizeof(T)) != 0)
                 throw std::logic_error("Stride invalido");
 
             const auto stride_elements =
-                strides_[i] / static_cast<std::ptrdiff_t>(sizeof(T));
+                layout_.strides()[i] / static_cast<std::ptrdiff_t>(sizeof(T));
             const auto displacement =
                 checked_mul_nonnegative(stride_elements, indices[i]);
             position = checked_add(position, displacement);
@@ -145,9 +146,7 @@ private:
     }
 
     Storage<T> storage_;
-    std::vector<std::size_t> shape_;
-    std::vector<std::ptrdiff_t> strides_;
-    std::ptrdiff_t offset_ = 0;
+    detail::TensorLayout layout_;
 
     Tensor(
         Storage<T> storage,
@@ -156,39 +155,37 @@ private:
         std::ptrdiff_t offset
     )
         : storage_(std::move(storage)),
-          shape_(std::move(shape)),
-          strides_(std::move(strides)),
-          offset_(offset) {
+          layout_(std::move(shape), std::move(strides), offset) {
         if (!storage_)
             throw std::invalid_argument("Almacenamiento nulo");
 
-        if (shape_.size() != strides_.size())
+        if (layout_.shape().size() != layout_.strides().size())
             throw std::invalid_argument("Shape y strides incompatibles");
 
         const auto storage_size = checked_to_ptrdiff(storage_->size());
-        if (offset_ < 0 || offset_ > storage_size)
+        if (layout_.offset() < 0 || layout_.offset() > storage_size)
             throw std::out_of_range("Offset fuera del almacenamiento");
 
-        const auto elements = checked_product(shape_);
-        std::ptrdiff_t last_position = offset_;
+        const auto elements = checked_product(layout_.shape());
+        std::ptrdiff_t last_position = layout_.offset();
         std::vector<std::pair<std::ptrdiff_t, std::size_t>> active_axes;
-        active_axes.reserve(shape_.size());
+        active_axes.reserve(layout_.shape().size());
 
-        for (std::size_t i = 0; i < shape_.size(); ++i) {
-            if (strides_[i] < 0 ||
-                strides_[i] % static_cast<std::ptrdiff_t>(sizeof(T)) != 0)
+        for (std::size_t i = 0; i < layout_.shape().size(); ++i) {
+            if (layout_.strides()[i] < 0 ||
+                layout_.strides()[i] % static_cast<std::ptrdiff_t>(sizeof(T)) != 0)
                 throw std::invalid_argument("Stride invalido");
 
-            if (elements > 0 && shape_[i] > 1) {
+            if (elements > 0 && layout_.shape()[i] > 1) {
                 const auto stride_elements =
-                    strides_[i] / static_cast<std::ptrdiff_t>(sizeof(T));
+                    layout_.strides()[i] / static_cast<std::ptrdiff_t>(sizeof(T));
                 if (stride_elements == 0)
                     throw std::invalid_argument(
                         "Stride cero solapado no permitido");
-                active_axes.emplace_back(stride_elements, shape_[i]);
+                active_axes.emplace_back(stride_elements, layout_.shape()[i]);
 
                 const auto displacement = checked_mul_nonnegative(
-                    stride_elements, shape_[i] - 1
+                    stride_elements, layout_.shape()[i] - 1
                 );
                 last_position = checked_add(last_position, displacement);
             }
@@ -215,38 +212,12 @@ private:
             throw std::out_of_range("Vista fuera del almacenamiento");
     }
 
-    static std::vector<std::ptrdiff_t> make_strides(
-        const std::vector<std::size_t>& shape
-    ) {
-        std::vector<std::ptrdiff_t> result(shape.size(), 0);
-
-        if (std::find(shape.begin(), shape.end(), 0) != shape.end())
-            return result;
-
-        std::size_t stride = sizeof(T);
-
-        for (std::size_t i = shape.size(); i-- > 0;) {
-            if (stride > static_cast<std::size_t>(
-                    std::numeric_limits<std::ptrdiff_t>::max()))
-                throw std::overflow_error("Stride demasiado grande");
-
-            result[i] = static_cast<std::ptrdiff_t>(stride);
-
-            if (stride > std::numeric_limits<std::size_t>::max() / shape[i])
-                throw std::overflow_error("Stride demasiado grande");
-
-            stride *= shape[i];
-        }
-
-        return result;
-    }
 
 public:
     explicit Tensor(std::vector<std::size_t> shape)
         : storage_(std::make_shared<std::vector<T>>(
               checked_element_count(shape))),
-          shape_(std::move(shape)),
-          strides_(make_strides(shape_)) {}
+          layout_(std::move(shape), sizeof(T)) {}
 
     Tensor(
         std::vector<std::size_t> shape,
@@ -254,21 +225,20 @@ public:
     )
         : storage_(std::make_shared<std::vector<T>>(
               std::move(values))),
-          shape_(std::move(shape)),
-          strides_(make_strides(shape_)) {
+          layout_(std::move(shape), sizeof(T)) {
 
-        if (storage_->size() != checked_element_count(shape_))
+        if (storage_->size() != checked_element_count(layout_.shape()))
             throw std::invalid_argument(
                 "La cantidad de datos no coincide con shape"
             );
     }
 
     std::size_t dimensions() const {
-        return shape_.size();
+        return layout_.shape().size();
     }
 
     std::size_t size() const {
-        return checked_product(shape_);
+        return checked_product(layout_.shape());
     }
 
     std::size_t nbytes() const {
@@ -281,11 +251,11 @@ public:
     }
 
     const std::vector<std::size_t>& shape() const {
-        return shape_;
+        return layout_.shape();
     }
 
     const std::vector<std::ptrdiff_t>& strides() const {
-        return strides_;
+        return layout_.strides();
     }
 
     std::string dtype() const {
@@ -299,12 +269,12 @@ public:
     Tensor<U> astype() const {
         static_assert(is_supported_dtype_v<U>,
                       "astype requiere un dtype RCC soportado");
-        Tensor<U> result(shape_);
+        Tensor<U> result(layout_.shape());
         for (std::size_t flat = 0; flat < size(); ++flat) {
-            std::vector<std::size_t> index(shape_.size(), 0);
+            std::vector<std::size_t> index(layout_.shape().size(), 0);
             std::size_t remaining = flat;
-            for (std::size_t d = shape_.size(); d > 0; --d) {
-                const auto dimension = shape_[d - 1];
+            for (std::size_t d = layout_.shape().size(); d > 0; --d) {
+                const auto dimension = layout_.shape()[d - 1];
                 index[d - 1] = remaining % dimension;
                 remaining /= dimension;
             }
@@ -366,16 +336,16 @@ public:
 
         std::size_t expected = sizeof(T);
 
-        for (std::size_t i = shape_.size(); i-- > 0;) {
-            if (shape_[i] > 1 &&
-                strides_[i] != static_cast<std::ptrdiff_t>(expected))
+        for (std::size_t i = layout_.shape().size(); i-- > 0;) {
+            if (layout_.shape()[i] > 1 &&
+                layout_.strides()[i] != static_cast<std::ptrdiff_t>(expected))
                 return false;
 
-            if (shape_[i] != 0 &&
-                expected > std::numeric_limits<std::size_t>::max() / shape_[i])
+            if (layout_.shape()[i] != 0 &&
+                expected > std::numeric_limits<std::size_t>::max() / layout_.shape()[i])
                 throw std::overflow_error("Stride demasiado grande");
 
-            expected *= shape_[i];
+            expected *= layout_.shape()[i];
         }
 
         return true;
@@ -383,12 +353,12 @@ public:
 
     Tensor contiguous() const {
         if (is_contiguous()) return *this;
-        Tensor result(shape_);
+        Tensor result(layout_.shape());
         for (std::size_t i = 0; i < size(); ++i) {
-            std::vector<std::size_t> index(shape_.size());
+            std::vector<std::size_t> index(layout_.shape().size());
             std::size_t remaining = i;
-            for (std::size_t d = shape_.size(); d > 0; --d) {
-                const auto dimension = shape_[d - 1];
+            for (std::size_t d = layout_.shape().size(); d > 0; --d) {
+                const auto dimension = layout_.shape()[d - 1];
                 index[d - 1] = remaining % dimension;
                 remaining /= dimension;
             }
@@ -400,12 +370,12 @@ public:
     // Always materializes a logically equivalent tensor with independent,
     // row-major storage, even when the source is already contiguous.
     Tensor clone() const {
-        Tensor result(shape_);
+        Tensor result(layout_.shape());
         for (std::size_t flat = 0; flat < size(); ++flat) {
-            std::vector<std::size_t> index(shape_.size(), 0);
+            std::vector<std::size_t> index(layout_.shape().size(), 0);
             std::size_t remaining = flat;
-            for (std::size_t d = shape_.size(); d > 0; --d) {
-                const auto dimension = shape_[d - 1];
+            for (std::size_t d = layout_.shape().size(); d > 0; --d) {
+                const auto dimension = layout_.shape()[d - 1];
                 index[d - 1] = remaining % dimension;
                 remaining /= dimension;
             }
@@ -418,14 +388,14 @@ public:
         if (!is_contiguous())
             throw std::logic_error("data_ptr requiere un tensor contiguo");
         if (size() == 0) return nullptr;
-        return storage_->data() + offset_;
+        return storage_->data() + layout_.offset();
     }
 
     const T* data_ptr() const {
         if (!is_contiguous())
             throw std::logic_error("data_ptr requiere un tensor contiguo");
         if (size() == 0) return nullptr;
-        return storage_->data() + offset_;
+        return storage_->data() + layout_.offset();
     }
 
     T& at(const std::vector<std::size_t>& indices) {
@@ -445,16 +415,16 @@ public:
             return;
 
         if (is_contiguous()) {
-            auto first = storage_->begin() + offset_;
+            auto first = storage_->begin() + layout_.offset();
             std::fill(first, first + size(), value);
             return;
         }
 
-        std::vector<std::size_t> index(shape_.size(), 0);
+        std::vector<std::size_t> index(layout_.shape().size(), 0);
         for (std::size_t flat = 0; flat < size(); ++flat) {
             std::size_t remaining = flat;
-            for (std::size_t d = shape_.size(); d > 0; --d) {
-                const auto dimension = shape_[d - 1];
+            for (std::size_t d = layout_.shape().size(); d > 0; --d) {
+                const auto dimension = layout_.shape()[d - 1];
                 index[d - 1] = remaining % dimension;
                 remaining /= dimension;
             }
@@ -574,10 +544,10 @@ public:
         for (auto axis : axes) {
             if (axis >= dimensions() || used[axis]) throw std::invalid_argument("Ejes invalidos");
             used[axis] = true;
-            ns.push_back(shape_[axis]);
-            st.push_back(strides_[axis]);
+            ns.push_back(layout_.shape()[axis]);
+            st.push_back(layout_.strides()[axis]);
         }
-        return Tensor(storage_, ns, st, offset_);
+        return Tensor(storage_, ns, st, layout_.offset());
     }
     Tensor transpose() const {
         std::vector<std::size_t> axes(dimensions());
@@ -607,17 +577,17 @@ public:
             throw std::out_of_range("Eje fuera de rango");
 
         const auto position = static_cast<std::size_t>(axis);
-        auto new_shape = shape_;
-        auto new_strides = strides_;
+        auto new_shape = layout_.shape();
+        auto new_strides = layout_.strides();
 
         const std::ptrdiff_t new_stride =
-            position < rank ? strides_[position]
+            position < rank ? layout_.strides()[position]
                             : static_cast<std::ptrdiff_t>(sizeof(T));
 
         new_shape.insert(new_shape.begin() + position, 1);
         new_strides.insert(new_strides.begin() + position, new_stride);
 
-        return Tensor(storage_, new_shape, new_strides, offset_);
+        return Tensor(storage_, new_shape, new_strides, layout_.offset());
     }
 
     Tensor squeeze() const {
@@ -625,13 +595,13 @@ public:
         std::vector<std::ptrdiff_t> new_strides;
 
         for (std::size_t i = 0; i < dimensions(); ++i) {
-            if (shape_[i] != 1) {
-                new_shape.push_back(shape_[i]);
-                new_strides.push_back(strides_[i]);
+            if (layout_.shape()[i] != 1) {
+                new_shape.push_back(layout_.shape()[i]);
+                new_strides.push_back(layout_.strides()[i]);
             }
         }
 
-        return Tensor(storage_, new_shape, new_strides, offset_);
+        return Tensor(storage_, new_shape, new_strides, layout_.offset());
     }
 
     Tensor squeeze(const std::vector<std::ptrdiff_t>& axes) const {
@@ -655,7 +625,7 @@ public:
             if (remove[position])
                 throw std::invalid_argument("Eje duplicado");
 
-            if (shape_[position] != 1)
+            if (layout_.shape()[position] != 1)
                 throw std::invalid_argument(
                     "No se puede eliminar un eje cuya dimension no sea 1");
 
@@ -667,12 +637,12 @@ public:
 
         for (std::size_t i = 0; i < rank; ++i) {
             if (!remove[i]) {
-                new_shape.push_back(shape_[i]);
-                new_strides.push_back(strides_[i]);
+                new_shape.push_back(layout_.shape()[i]);
+                new_strides.push_back(layout_.strides()[i]);
             }
         }
 
-        return Tensor(storage_, new_shape, new_strides, offset_);
+        return Tensor(storage_, new_shape, new_strides, layout_.offset());
     }
 
     Tensor squeeze(std::ptrdiff_t axis) const {
@@ -710,7 +680,7 @@ public:
         }
         if (checked_product(shape) != size())
             throw std::invalid_argument("reshape cambia el número de elementos");
-        return Tensor(storage_, shape, make_strides(shape), offset_);
+        return Tensor(storage_, shape, detail::TensorLayout::make_contiguous_strides(shape, sizeof(T)), layout_.offset());
     }
 
     // Vista de un eje. Comparte memoria con el tensor original.
@@ -728,33 +698,33 @@ public:
             throw std::invalid_argument("step debe ser positivo");
         const auto positive_step = static_cast<std::size_t>(step);
 
-        if (start > stop || stop > shape_[axis])
+        if (start > stop || stop > layout_.shape()[axis])
             throw std::out_of_range("Limites de slice invalidos");
 
         const std::size_t distance = stop - start;
         const std::size_t length =
             distance / positive_step + (distance % positive_step != 0);
 
-        auto new_shape = shape_;
-        auto new_strides = strides_;
+        auto new_shape = layout_.shape();
+        auto new_strides = layout_.strides();
 
         new_shape[axis] = length;
 
         // An empty view has no addressable element. Keep its current offset
         // and stride metadata instead of advancing beyond the backing storage
         // when slicing at the logical end of a stepped/non-contiguous view.
-        std::ptrdiff_t new_offset = offset_;
+        std::ptrdiff_t new_offset = layout_.offset();
         if (checked_product(new_shape) > 0) {
             new_strides[axis] =
-                checked_mul_nonnegative(strides_[axis], positive_step);
+                checked_mul_nonnegative(layout_.strides()[axis], positive_step);
 
             const auto stride_elements =
-                strides_[axis] / static_cast<std::ptrdiff_t>(sizeof(T));
+                layout_.strides()[axis] / static_cast<std::ptrdiff_t>(sizeof(T));
 
             const auto displacement =
                 checked_mul_nonnegative(stride_elements, start);
 
-            new_offset = checked_add(offset_, displacement);
+            new_offset = checked_add(layout_.offset(), displacement);
         }
 
         return Tensor(
