@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
             const auto ids = tokenizer.encode(std::string(expected.content));
             added_ok = added_ok && ids.size() == 1 && ids.front() == expected.id;
             added_ok = added_ok &&
-                tokenizer.decode({expected.id}) == expected.content;
+                tokenizer.decode({expected.id}) == std::string(expected.content);
             const auto skipped = tokenizer.decode({expected.id}, true);
             added_ok = added_ok &&
                 skipped == (expected.special ? std::string{} : std::string(expected.content));
