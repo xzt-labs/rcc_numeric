@@ -54,7 +54,7 @@ void run_dtype(const char* dtype, std::size_t n) {
 
 int main() {
     std::cout << "dtype,n,operation,median_us\n";
-    for (const std::size_t n : {std::size_t{1024}, std::size_t{16384},
+    for (const std::size_t n : {std::size_t{1024}, std::size_t{8192},
                                 std::size_t{65536}, std::size_t{262144}}) {
         run_dtype<float>("float32", n);
         run_dtype<double>("float64", n);
