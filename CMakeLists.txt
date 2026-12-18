@@ -84,6 +84,14 @@ if(RCC_BUILD_BENCHMARKS)
     add_executable(benchmark_matmul benchmarks/benchmark_matmul.cpp)
     target_link_libraries(benchmark_matmul PRIVATE rcc::numeric)
     target_compile_options(benchmark_matmul PRIVATE -O3 -Wall -Wextra -Wpedantic)
+
+    add_executable(benchmark_cpp_python_matmul
+        benchmarks/cpp_python/rcc_matmul_runner.cpp
+    )
+    target_link_libraries(benchmark_cpp_python_matmul PRIVATE rcc::numeric)
+    target_compile_options(benchmark_cpp_python_matmul PRIVATE
+        -O3 -Wall -Wextra -Wpedantic
+    )
 endif()
 
 include(GNUInstallDirs)
