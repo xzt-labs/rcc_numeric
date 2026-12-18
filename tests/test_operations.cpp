@@ -213,6 +213,99 @@ int main() {
     assert(offset_sum.at({0, 0}) == 14);
     assert(offset_sum.at({0, 2}) == 36);
 
+    // NumPy-compatible broadcasting across three dimensions:
+    // (2, 3, 4) + (4,) repeats the trailing vector over every outer slice.
+    Tensor<float> volume({2, 3, 4}, std::vector<float>{
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+        13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+    });
+    Tensor<float> trailing_row({4}, {100, 200, 300, 400});
+    const auto volume_plus_row = add(volume, trailing_row);
+    assert(volume_plus_row.shape() ==
+           std::vector<std::size_t>({2, 3, 4}));
+    assert(volume_plus_row.at({0, 0, 0}) == 101.0f);
+    assert(volume_plus_row.at({0, 2, 3}) == 412.0f);
+    assert(volume_plus_row.at({1, 1, 2}) == 319.0f);
+    assert(volume_plus_row.at({1, 2, 3}) == 424.0f);
+
+    // A (2, 3, 1) operand broadcasts down the final axis of (2, 3, 4).
+    Tensor<float> per_row({2, 3, 1}, {10, 20, 30, 40, 50, 60});
+    const auto volume_plus_column = add(volume, per_row);
+    assert(volume_plus_column.shape() ==
+           std::vector<std::size_t>({2, 3, 4}));
+    assert(volume_plus_column.at({0, 0, 0}) == 11.0f);
+    assert(volume_plus_column.at({0, 0, 3}) == 14.0f);
+    assert(volume_plus_column.at({1, 2, 0}) == 81.0f);
+    assert(volume_plus_column.at({1, 2, 3}) == 84.0f);
+
+    // Four-dimensional broadcasting with singleton axes on both operands:
+    // (2, 1, 3, 1) + (1, 4, 1, 5) -> (2, 4, 3, 5).
+    Tensor<float> four_d_left({2, 1, 3, 1}, {1, 2, 3, 4, 5, 6});
+    std::vector<float> four_d_right_values(20);
+    for (std::size_t i = 0; i < four_d_right_values.size(); ++i)
+        four_d_right_values[i] = static_cast<float>(100 + i);
+    Tensor<float> four_d_right({1, 4, 1, 5}, four_d_right_values);
+    const auto four_d_sum = add(four_d_left, four_d_right);
+    assert(four_d_sum.shape() ==
+           std::vector<std::size_t>({2, 4, 3, 5}));
+    assert(four_d_sum.at({0, 0, 0, 0}) == 101.0f);
+    assert(four_d_sum.at({0, 3, 2, 4}) == 122.0f);
+    assert(four_d_sum.at({1, 0, 2, 0}) == 106.0f);
+    assert(four_d_sum.at({1, 3, 2, 4}) == 125.0f);
+
+    // Rank-1 broadcasting: a singleton vector expands without materializing copies.
+    Tensor<float> singleton_vector({1}, {7.0f});
+    Tensor<float> ordinary_vector({5}, {1, 2, 3, 4, 5});
+    const auto rank_one_sum = add(singleton_vector, ordinary_vector);
+    assert(rank_one_sum.shape() == std::vector<std::size_t>({5}));
+    assert(rank_one_sum.at({0}) == 8.0f);
+    assert(rank_one_sum.at({4}) == 12.0f);
+
+    // Rank-5 broadcasting verifies that traversal is not specialized to 3D/4D:
+    // (2, 1, 3, 1, 2) + (1, 4, 1, 5, 1) -> (2, 4, 3, 5, 2).
+    Tensor<float> five_d_left({2, 1, 3, 1, 2}, {
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
+    });
+    std::vector<float> five_d_right_values(20);
+    for (std::size_t i = 0; i < five_d_right_values.size(); ++i)
+        five_d_right_values[i] = static_cast<float>(100 + i);
+    Tensor<float> five_d_right({1, 4, 1, 5, 1}, five_d_right_values);
+    const auto five_d_sum = add(five_d_left, five_d_right);
+    assert(five_d_sum.shape() ==
+           std::vector<std::size_t>({2, 4, 3, 5, 2}));
+    assert(five_d_sum.at({0, 0, 0, 0, 0}) == 101.0f);
+    assert(five_d_sum.at({1, 2, 1, 3, 0}) == 122.0f);
+    assert(five_d_sum.at({1, 3, 2, 4, 1}) == 131.0f);
+
+    for (std::size_t i0 = 0; i0 < 2; ++i0) {
+        for (std::size_t i1 = 0; i1 < 4; ++i1) {
+            for (std::size_t i2 = 0; i2 < 3; ++i2) {
+                for (std::size_t i3 = 0; i3 < 5; ++i3) {
+                    for (std::size_t i4 = 0; i4 < 2; ++i4) {
+                        const float expected =
+                            five_d_left.at({i0, 0, i2, 0, i4}) +
+                            five_d_right.at({0, i1, 0, i3, 0});
+                        assert(five_d_sum.at({i0, i1, i2, i3, i4}) ==
+                               expected);
+                    }
+                }
+            }
+        }
+    }
+
+    // Rank-3 broadcasting also works with a transposed/non-contiguous view.
+    Tensor<float> cube_source({2, 3, 4}, std::vector<float>{
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+        13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+    });
+    const auto cube_permuted = cube_source.permute({1, 0, 2});
+    Tensor<float> cube_row({4}, {1, 10, 100, 1000});
+    const auto permuted_sum = add(cube_permuted, cube_row);
+    assert(permuted_sum.shape() ==
+           std::vector<std::size_t>({3, 2, 4}));
+    assert(permuted_sum.at({0, 0, 0}) == 2.0f);
+    assert(permuted_sum.at({2, 1, 3}) == 1024.0f);
+
     std::cout << "BROADCASTING: OK\n";
     std::cout << "OPERACIONES BINARIAS: OK\n";
     std::cout << "OPERACIONES ESCALAR: OK\n";
