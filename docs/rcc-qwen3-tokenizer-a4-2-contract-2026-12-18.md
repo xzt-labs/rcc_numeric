@@ -71,7 +71,24 @@ python3 scripts/generate_qwen3_tokenizer_fixtures.py \\
 
 El resultado predeterminado se escribe en tests/fixtures/qwen3-0.6b-tokenizer-reference.json. Transformers y Tokenizers son dependencias del entorno de generación de fixtures, no del runtime RCC.
 
-## 5. Criterios de aceptación
+## 5. API C++ incorporada
+
+El header público es `rcc/tokenizer.hpp` y también se expone desde `rcc/rcc.hpp`. La carga del tokenizer fijado usa los dos archivos de vocabulario/merges y la tabla de 26 AddedToken correspondiente a la revisión:
+
+```cpp
+#include "rcc/tokenizer.hpp"
+
+auto tokenizer = rcc::Qwen3Tokenizer::from_qwen3_files(
+    "models/qwen3-0.6b/artifacts/vocab.json",
+    "models/qwen3-0.6b/artifacts/merges.txt"
+);
+const auto ids = tokenizer.encode("¿Qué tal?");
+const auto text = tokenizer.decode(ids);
+```
+
+La matriz de embedding tiene 151936 filas, pero el tokenizer tiene 151643 entradas BPE base + 26 AddedToken = 151669 IDs registrados. Los IDs 151669–151935 no se inventan ni se asignan.
+
+## 6. Criterios de aceptación
 
 - [ ] El manifiesto de A4.1 identifica los archivos exactos usados para crear el oráculo.
 - [ ] El generador registra versiones de Python, Transformers y tokenizers.
@@ -88,13 +105,13 @@ El resultado predeterminado se escribe en tests/fixtures/qwen3-0.6b-tokenizer-re
 
 No se declarará compatibilidad por haber implementado BPE o por pasar únicamente ejemplos ASCII. La fase no se cierra hasta comparar contra fixtures generados desde la revisión fijada.
 
-## 6. Dependencias y decisiones aún abiertas
+## 7. Dependencias y decisiones aún abiertas
 
 La implementación exacta del pretokenizador requiere Unicode properties y lookahead. Se evaluará una solución portable y con licencia compatible antes de elegir entre dependencia de sistema, componente vendorizado o implementación propia. No se degradará silenciosamente el patrón a regex ASCII.
 
 La normalización NFC y las clases Unicode se resuelven mediante ICU4C. En Ubuntu/Debian: sudo apt-get install libicu-dev pkg-config. El build CMake requiere ICU (uc, i18n); los scripts de pruebas directos usan pkg-config. La versión Unicode de ICU se registrará al cerrar la comparación diferencial.
 
-## 7. Fuentes técnicas
+## 8. Fuentes técnicas
 
 - Qwen2Tokenizer en Transformers: https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen2/tokenization_qwen2.py
 - Formato serializado del pipeline Tokenizers: https://huggingface.co/docs/tokenizers/main/en/guides/tokenizer-json
