@@ -69,6 +69,11 @@ struct Qwen3Config {
             config.hidden_size % config.num_attention_heads != 0)
             throw std::invalid_argument("Qwen3 hidden_size must divide evenly by attention heads");
         config.head_dim = config.hidden_size / config.num_attention_heads;
+        if (const auto* declared_head_dim = root.find("head_dim")) {
+            if (!declared_head_dim->is_integer() ||
+                declared_head_dim->as_integer() != static_cast<std::int64_t>(config.head_dim))
+                throw std::invalid_argument("Qwen3 declared head_dim conflicts with hidden_size/heads");
+        }
         config.validate();
         return config;
     }
@@ -85,6 +90,10 @@ struct Qwen3Config {
         if (hidden_size % num_attention_heads != 0 ||
             num_attention_heads % num_key_value_heads != 0)
             throw std::invalid_argument("Qwen3 GQA dimensions are incompatible");
+        if (bos_token_id < 0 || eos_token_id < 0 ||
+            static_cast<std::uint64_t>(bos_token_id) >= vocab_size ||
+            static_cast<std::uint64_t>(eos_token_id) >= vocab_size)
+            throw std::invalid_argument("Qwen3 BOS/EOS token IDs are outside vocabulary");
         if (!(rms_norm_eps > 0.0) || !(rope_theta > 0.0))
             throw std::invalid_argument("Qwen3 normalization/RoPE parameters must be positive");
         if (!tie_word_embeddings || attention_bias || !use_cache)
