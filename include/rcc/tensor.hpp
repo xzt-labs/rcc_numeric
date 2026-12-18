@@ -358,6 +358,27 @@ public:
         return true;
     }
 
+    // True when logical elements occupy one contiguous buffer in
+    // column-major (Fortran) order. This is distinct from C-contiguous.
+    bool is_fortran_contiguous() const {
+        if (size() == 0) return true;
+
+        std::size_t expected = sizeof(T);
+        for (std::size_t i = 0; i < layout_.shape().size(); ++i) {
+            if (layout_.shape()[i] > 1 &&
+                layout_.strides()[i] != static_cast<std::ptrdiff_t>(expected))
+                return false;
+
+            if (layout_.shape()[i] != 0 &&
+                expected > std::numeric_limits<std::size_t>::max() /
+                    layout_.shape()[i])
+                throw std::overflow_error("Stride demasiado grande");
+
+            expected *= layout_.shape()[i];
+        }
+        return true;
+    }
+
     Tensor contiguous() const {
         if (is_contiguous()) return *this;
         Tensor result(layout_.shape());
