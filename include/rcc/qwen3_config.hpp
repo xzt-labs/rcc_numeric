@@ -79,11 +79,14 @@ struct Qwen3Config {
         if (config.num_attention_heads == 0 ||
             config.hidden_size % config.num_attention_heads != 0)
             throw std::invalid_argument("Qwen3 hidden_size must divide evenly by attention heads");
+        // Qwen3 may explicitly use a head dimension that differs from
+        // hidden_size / num_attention_heads (e.g. Qwen3-0.6B: 128 vs 64).
+        // Derive only when older compatible configs omit the field.
         config.head_dim = config.hidden_size / config.num_attention_heads;
         if (const auto* declared_head_dim = root.find("head_dim")) {
-            if (!declared_head_dim->is_integer() ||
-                declared_head_dim->as_integer() != static_cast<std::int64_t>(config.head_dim))
-                throw std::invalid_argument("Qwen3 declared head_dim conflicts with hidden_size/heads");
+            if (!declared_head_dim->is_integer() || declared_head_dim->as_integer() <= 0)
+                throw std::invalid_argument("Qwen3 declared head_dim must be a positive integer");
+            config.head_dim = static_cast<std::size_t>(declared_head_dim->as_integer());
         }
         config.validate();
         return config;
@@ -104,8 +107,7 @@ struct Qwen3Config {
             intermediate_size > 262144 || num_hidden_layers > 512 ||
             num_attention_heads > 1024 || max_position_embeddings > 10000000)
             throw std::length_error("Qwen3 config exceeds loader safety limits");
-        if (hidden_size % num_attention_heads != 0 ||
-            head_dim != hidden_size / num_attention_heads ||
+        if (hidden_size % num_attention_heads != 0 || head_dim == 0 ||
             num_attention_heads % num_key_value_heads != 0)
             throw std::invalid_argument("Qwen3 GQA dimensions are incompatible");
         if (bos_token_id < 0 || eos_token_id < 0 ||
