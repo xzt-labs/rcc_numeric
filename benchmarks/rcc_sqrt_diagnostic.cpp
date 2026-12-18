@@ -83,7 +83,7 @@ void run(std::size_t rows, std::size_t columns) {
         const T expected = std::sqrt(input[i]);
         if (output[i] != expected ||
             checked.at({i % columns, i / columns}) != expected) {
-            std::cerr << "Mismatch in sqrt diagnostic at element " << i << '\\n';
+            std::cerr << "Mismatch in sqrt diagnostic at element " << i << '\n';
             std::exit(2);
         }
     }
@@ -92,12 +92,12 @@ void run(std::size_t rows, std::size_t columns) {
               << ',' << rows << ',' << columns
               << ',' << std::fixed << std::setprecision(3)
               << allocation << ',' << direct_loop << ','
-              << shared_kernel << ',' << rcc_total << '\\n';
+              << shared_kernel << ',' << rcc_total << '\n';
 }
 
 int main() {
     std::cout << "dtype,rows,columns,allocation_us,direct_loop_us,"
-                 "shared_kernel_us,rcc_total_us\\n";
+                 "shared_kernel_us,rcc_total_us\n";
     for (const auto shape : {
             std::pair<std::size_t, std::size_t>{128, 128},
             {512, 512},
