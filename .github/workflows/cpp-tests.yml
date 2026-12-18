@@ -95,7 +95,8 @@ jobs:
             tests/test_runtime.cpp \
             tests/test_data.cpp \
             tests/test_sampling.cpp \
-            tests/test_tokenizer.cpp
+            tests/test_tokenizer.cpp \
+            tests/test_qwen3_safetensors.cpp
           do
             name="$(basename "${source%.cpp}")"
             echo "===== SANITIZERS: ${name} ====="
