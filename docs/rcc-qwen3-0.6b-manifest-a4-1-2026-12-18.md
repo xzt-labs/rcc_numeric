@@ -53,6 +53,8 @@ Requiere el CLI `hf` de `huggingface_hub`. Ejecutar desde la raíz del repositor
 ```bash
 set -euo pipefail
 
+df -h .  # Confirma al menos 3 GB libres antes de descargar ambos artefactos.
+
 MODEL_DIR="models/qwen3-0.6b/artifacts"
 mkdir -p "$MODEL_DIR"
 
