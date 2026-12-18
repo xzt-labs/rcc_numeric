@@ -64,10 +64,11 @@ int main() {
     assert(transposed_sqrt.shape() == transposed.shape());
     assert(std::abs(transposed_sqrt.at({0, 1}) - 2.0f) < 1e-6f);
     assert(std::abs(transposed_sqrt.at({2, 1}) - std::sqrt(6.0f)) < 1e-6f);
-    assert(transposed_sqrt.is_contiguous());
+    assert(transposed_sqrt.is_fortran_contiguous());
+    assert(!transposed_sqrt.is_contiguous());
 
-    // Tiled transpose kernel: non-square dimensions cross multiple tile
-    // boundaries and must preserve logical values and contiguous output.
+    // Fortran-order unary output: non-square transpose preserves physical
+    // traversal order and can be materialized as C-contiguous on demand.
     std::vector<float> tile_values(37 * 41);
     for (std::size_t i = 0; i < tile_values.size(); ++i)
         tile_values[i] = static_cast<float>(i + 1);
@@ -75,7 +76,8 @@ int main() {
     const auto tile_view = tile_source.transpose();
     const auto tile_result = sqrt(tile_view);
     assert(tile_result.shape() == std::vector<std::size_t>({41, 37}));
-    assert(tile_result.is_contiguous());
+    assert(tile_result.is_fortran_contiguous());
+    assert(!tile_result.is_contiguous());
     assert(std::abs(tile_result.at({0, 0}) - 1.0f) < 1e-6f);
     assert(std::abs(
         tile_result.at({17, 23}) -
@@ -85,6 +87,16 @@ int main() {
         tile_result.at({40, 36}) -
         std::sqrt(tile_source.at({36, 40}))
     ) < 1e-6f);
+    auto tile_c_result = tile_result.contiguous();
+    assert(tile_c_result.is_contiguous());
+    assert(tile_c_result.at({17, 23}) == tile_result.at({17, 23}));
+    bool fortran_data_ptr_rejected = false;
+    try {
+        (void)tile_result.data_ptr();
+    } catch (const std::logic_error&) {
+        fortran_data_ptr_rejected = true;
+    }
+    assert(fortran_data_ptr_rejected);
 
     // Broadcasting con dos dimensiones
     Tensor<float> x({2, 1}, {10, 20});
