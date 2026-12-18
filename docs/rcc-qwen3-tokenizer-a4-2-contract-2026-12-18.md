@@ -1,6 +1,6 @@
 # RCC-PY2CPP-001 — A4.2: contrato y oráculo del tokenizer Qwen3-0.6B
 
-**Estado:** fase de caracterización iniciada; implementación C++ y paridad diferencial pendientes.  
+**Estado:** núcleo C++ inicial incorporado; validación de compilación y paridad diferencial pendientes.  
 **Modelo:** Qwen/Qwen3-0.6B  
 **Revisión del modelo/tokenizer:** c1899de289a04d12100db370d81485cdf75e47ca  
 **Runtime objetivo:** C++17, sin dependencia de Python.
@@ -20,7 +20,9 @@ La implementación de referencia Qwen2Tokenizer declara:
   (?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+
 - BPE sobre representación byte-level reversible.
 - Decodificación byte-level y conversión final a UTF-8 con política de errores de reemplazo.
-- Los tokens especiales se reconocen como unidades indivisibles; no se deben descomponer mediante BPE.
+- Los 26 AddedToken de Qwen3 se reconocen como unidades indivisibles antes de normalizar/pretokenizar. En tokenizer_config, 14 llevan special=true y 12 special=false; todos son atómicos, pero skip_special_tokens solo omite los 14 marcados como especiales.
+- Los tokens añadidos se conservan literalmente durante decode; no se deben pasar por el decodificador ByteLevel.
+- Los flags normalized, lstrip, rstrip y single_word son false para los AddedToken fijados. La implementación rechaza flags distintos en vez de simularlos incorrectamente.
 - No insertar BOS implícitamente: add_bos_token=false en la configuración fijada.
 - No añadir espacios al inicio de forma implícita: el valor por defecto de Qwen2Tokenizer es add_prefix_space=false.
 
@@ -37,7 +39,7 @@ Mantener responsabilidades separadas:
 5. **BPE:** aplicar merges por rango/orden oficial, no por frecuencia recalculada ni por orden alfabético.
 6. **Decodificación:** convertir IDs a símbolos, revertir byte-level mapping y reconstruir UTF-8 con política de reemplazo documentada.
 
-El cargador de vocabulario/merges y la representación del tokenizer no deben depender de Tensor. No se incorpora una dependencia externa hasta comparar su licencia, portabilidad, soporte Unicode y correspondencia con el patrón exacto. En particular, std::regex no se considerará equivalente por defecto a una regex con propiedades Unicode y lookahead.
+El cargador de vocabulario/merges y la representación del tokenizer no dependen de Tensor. La implementación C++ usa ICU4C (componentes uc e i18n) para NFC, propiedades Unicode y lookahead; std::regex no es sustituto. ICU es una dependencia de compilación/enlace explícita y se propaga a consumidores del paquete CMake. La versión de ICU/Unicode debe registrarse al ejecutar la suite diferencial.
 
 ## 4. Casos de referencia
 
@@ -78,7 +80,11 @@ El resultado predeterminado se escribe en tests/fixtures/qwen3-0.6b-tokenizer-re
 - [ ] El C++ reproduce el decode de referencia, incluidos espacios y caracteres Unicode.
 - [ ] Se prueban tokens especiales y falsos positivos.
 - [ ] Se prueban errores UTF-8 y entradas vacías con un contrato explícito.
-- [ ] El header público compila de forma autocontenida y la suite queda registrada en CMake y tests/run_all.sh.
+- [x] El núcleo C++ inicial, el parser de vocab.json/merges.txt y el test unitario están incorporados.
+- [x] El header público se expone desde rcc.hpp; la suite está registrada en CMake y tests/run_all.sh.
+- [x] Se modelan por separado los 26 AddedToken y el flag special (14 true, 12 false).
+- [ ] La suite debe compilarse y ejecutarse con GCC/Clang y sanitizadores.
+- [ ] La paridad diferencial contra fixtures oficiales sigue pendiente.
 
 No se declarará compatibilidad por haber implementado BPE o por pasar únicamente ejemplos ASCII. La fase no se cierra hasta comparar contra fixtures generados desde la revisión fijada.
 
@@ -86,7 +92,7 @@ No se declarará compatibilidad por haber implementado BPE o por pasar únicamen
 
 La implementación exacta del pretokenizador requiere Unicode properties y lookahead. Se evaluará una solución portable y con licencia compatible antes de elegir entre dependencia de sistema, componente vendorizado o implementación propia. No se degradará silenciosamente el patrón a regex ASCII.
 
-La normalización NFC también requiere una decisión explícita de biblioteca/tablas Unicode. Se documentará la versión Unicode para hacer reproducibles los fixtures.
+La normalización NFC y las clases Unicode se resuelven mediante ICU4C. En Ubuntu/Debian: sudo apt-get install libicu-dev pkg-config. El build CMake requiere ICU (uc, i18n); los scripts de pruebas directos usan pkg-config. La versión Unicode de ICU se registrará al cerrar la comparación diferencial.
 
 ## 7. Fuentes técnicas
 
