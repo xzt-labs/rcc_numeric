@@ -197,6 +197,97 @@ def build_fixture(tokenizer: Any, versions: dict[str, str]) -> dict[str, Any]:
     }
 
 
+
+def cxx_string(value: str) -> str:
+    """Encode UTF-8 text as a safe C++ string literal."""
+    pieces = ['"']
+    for byte in value.encode("utf-8"):
+        if byte == 0x22:
+            pieces.append(r'\"')
+        elif byte == 0x5C:
+            pieces.append(r'\\')
+        elif byte == 0x0A:
+            pieces.append(r'\n')
+        elif byte == 0x0D:
+            pieces.append(r'\r')
+        elif byte == 0x09:
+            pieces.append(r'\t')
+        elif byte < 0x20 or byte == 0x7F:
+            pieces.append(f"\\{byte:03o}")
+        else:
+            pieces.append(chr(byte))
+    pieces.append('"')
+    return "".join(pieces)
+
+
+def write_cpp_fixture(fixture: dict[str, Any], output: Path) -> None:
+    """Emit the same oracle cases as a C++ header for the native differential test."""
+    cases = fixture["cases"]
+    added = fixture["expected_added_tokens"]
+    lines = [
+        "#pragma once",
+        "",
+        "#include <array>",
+        "#include <cstdint>",
+        "#include <string_view>",
+        "#include <vector>",
+        "",
+        "namespace rcc::tokenizer_fixtures {",
+        "struct Case {",
+        "    std::string_view id;",
+        "    std::string_view input;",
+        "    std::vector<std::int32_t> input_ids;",
+        "    std::string_view decoded;",
+        "};",
+        "struct AddedToken {",
+        "    std::int32_t id;",
+        "    std::string_view content;",
+        "    bool special;",
+        "    bool normalized;",
+        "    bool lstrip;",
+        "    bool rstrip;",
+        "    bool single_word;",
+        "};",
+        f'inline constexpr std::string_view tokenizer_json_sha256 = {cxx_string(fixture["tokenizer_json_sha256"])};',
+        f'inline constexpr std::size_t expected_base_vocab_size = {fixture["expected_base_vocab_size"]};',
+        f'inline constexpr std::size_t expected_total_tokenizer_size = {fixture["expected_total_tokenizer_size"]};',
+        f'inline constexpr std::size_t model_embedding_rows = {fixture["model_embedding_rows"]};',
+        f"inline const std::array<Case, {len(cases)}> cases{{{{",
+    ]
+    for case in cases:
+        ids = ", ".join(str(int(token_id)) for token_id in case["input_ids"])
+        lines.append(
+            "    {" + ", ".join((
+                cxx_string(case["id"]),
+                cxx_string(case["input"]),
+                "{" + ids + "}",
+                cxx_string(case["decoded"]),
+            )) + "},"
+        )
+    lines.extend([
+        "}};",
+        f"inline constexpr std::array<AddedToken, {len(added)}> added_tokens{{{{",
+    ])
+    for token in added:
+        lines.append(
+            "    {" + ", ".join((
+                str(int(token["id"])),
+                cxx_string(token["content"]),
+                str(bool(token["special"])).lower(),
+                str(bool(token["normalized"])).lower(),
+                str(bool(token["lstrip"])).lower(),
+                str(bool(token["rstrip"])).lower(),
+                str(bool(token["single_word"])).lower(),
+            )) + "},"
+        )
+    lines.extend([
+        "}};",
+        "}  // namespace rcc::tokenizer_fixtures",
+        "",
+    ])
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text("\n".join(lines), encoding="utf-8")
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-dir", type=Path, required=True)
@@ -204,6 +295,12 @@ def main() -> int:
         "--output",
         type=Path,
         default=Path("tests/fixtures/qwen3-0.6b-tokenizer-reference.json"),
+    )
+    parser.add_argument(
+        "--cpp-output",
+        type=Path,
+        default=Path("tests/fixtures/qwen3-0.6b-tokenizer-reference.hpp"),
+        help="C++ header generated from the same oracle fixture for native differential tests.",
     )
     args = parser.parse_args()
 
@@ -236,7 +333,9 @@ def main() -> int:
         json.dumps(fixture, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+    write_cpp_fixture(fixture, args.cpp_output)
     print(f"Fixture generado: {args.output}")
+    print(f"Fixture C++ generado: {args.cpp_output}")
     print(f"Casos: {len(fixture['cases'])}")
     print(f"Oráculo: Transformers {versions['transformers']}, "
           f"Tokenizers {versions['tokenizers']}")
