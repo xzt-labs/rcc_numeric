@@ -88,6 +88,7 @@ Set `CMAKE_PREFIX_PATH` to the installation prefix when it is not in a standard 
 - [A3 report: Tensor, shapes and views](docs/rcc-core-a3-tensor-shapes-views.md)
 - [AI engine scope and remaining work](docs/ai-engine-scope.md)
 - [Qwen3-0.6B tokenizer A4.2 contract and differential oracle](docs/rcc-qwen3-tokenizer-a4-2-contract-2026-12-18.md)
+- [Qwen3-0.6B Safetensors loader A4.3](docs/rcc-qwen3-loader-a4-3-2026-12-18.md)
 - [Numerical contracts and exceptional-value behavior](docs/numerical-contracts.md)
 - [AI quick start](docs/quickstart-ai.md)
 - [Linear algebra report](docs/linalg-stage-report.md)
