@@ -381,8 +381,9 @@ auto unary_op(const Tensor<T>& input, Op operation)
     Tensor<Out> result(input.shape());
     const std::size_t element_count = input.size();
 
-    // Fast path for contiguous storage; non-contiguous views retain the
-    // stride-aware indexed implementation below.
+    // Fast path for contiguous storage. Non-contiguous 2D transposes of
+    // contiguous storage use a tiled physical-order kernel; other layouts
+    // use the general stride-aware IterationPlan fallback below.
     if (input.is_contiguous()) {
         const T* input_data = input.data_ptr();
         Out* output_data = result.data_ptr();
