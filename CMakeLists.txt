@@ -27,6 +27,7 @@ if(RCC_BUILD_TESTS)
     set(RCC_TEST_SUITES
         tensor
         operations
+        sqrt_simd
         integer_overflow
         integer_reductions
         core_boundaries
