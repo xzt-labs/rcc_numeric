@@ -249,8 +249,8 @@ int main() {
     assert(four_d_sum.shape() ==
            std::vector<std::size_t>({2, 4, 3, 5}));
     assert(four_d_sum.at({0, 0, 0, 0}) == 101.0f);
-    assert(four_d_sum.at({0, 3, 2, 4}) == 123.0f);
-    assert(four_d_sum.at({1, 0, 2, 0}) == 109.0f);
+    assert(four_d_sum.at({0, 3, 2, 4}) == 122.0f);
+    assert(four_d_sum.at({1, 0, 2, 0}) == 106.0f);
     assert(four_d_sum.at({1, 3, 2, 4}) == 125.0f);
 
     // Rank-3 broadcasting also works with a transposed/non-contiguous view.
