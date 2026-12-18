@@ -106,3 +106,7 @@ Set `CMAKE_PREFIX_PATH` to the installation prefix when it is not in a standard 
 - The decoder is a small reference implementation, not yet validated against a production pretrained model.
 
 Do not infer production readiness or compatibility with external models from the presence of these APIs. Every capability still requires numerical, memory-safety, integration and target-hardware validation.
+
+## Tokenizer dependency
+
+The Qwen3 tokenizer uses ICU4C (`uc` and `i18n`) for Unicode NFC normalization and Unicode-aware pre-tokenization. On Ubuntu/Debian install it with `sudo apt-get install libicu-dev pkg-config` before configuring CMake or running the direct test scripts.
