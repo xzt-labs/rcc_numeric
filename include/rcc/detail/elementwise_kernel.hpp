@@ -19,6 +19,7 @@ void strided_binary_kernel(
     Out* output,
     Function&& function
 ) {
+    auto&& fn = function;
     plan.for_each([&](std::size_t linear, const auto& offsets) {
         const auto a = static_cast<Out>(
             a_storage[static_cast<std::size_t>(offsets[0])]
@@ -26,7 +27,7 @@ void strided_binary_kernel(
         const auto b = static_cast<Out>(
             b_storage[static_cast<std::size_t>(offsets[1])]
         );
-        output[linear] = std::forward<Function>(function)(a, b);
+        output[linear] = fn(a, b);
     });
 }
 
@@ -41,7 +42,7 @@ void strided_unary_kernel(
         const auto value = static_cast<Out>(
             input_storage[static_cast<std::size_t>(offsets[0])]
         );
-        output[linear] = std::forward<Function>(function)(value);
+        output[linear] = fn(value);
     });
 }
 
