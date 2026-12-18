@@ -99,13 +99,15 @@ jobs:
           do
             name="$(basename "${source%.cpp}")"
             echo "===== SANITIZERS: ${name} ====="
-            ICU_FLAGS=""
+            ICU_CFLAGS=""
+            ICU_LIBS=""
             if [ "$name" = test_tokenizer ]; then
-              ICU_FLAGS="$(pkg-config --cflags --libs icu-i18n)"
+              ICU_CFLAGS="$(pkg-config --cflags icu-i18n)"
+              ICU_LIBS="$(pkg-config --libs icu-i18n)"
             fi
             # shellcheck disable=SC2086
             g++ -std=c++17 -Wall -Wextra -Wpedantic \
               -fsanitize=address,undefined -fno-omit-frame-pointer -g \
-              -I include $ICU_FLAGS "$source" -o "/tmp/${name}_sanitized"
+              -I include $ICU_CFLAGS "$source" -o "/tmp/${name}_sanitized" $ICU_LIBS
             "/tmp/${name}_sanitized"
           done
