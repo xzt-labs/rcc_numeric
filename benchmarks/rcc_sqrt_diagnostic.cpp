@@ -51,7 +51,8 @@ void run(std::size_t rows, std::size_t columns) {
         auto result = rcc::detail::TensorAccess<T>::make_fortran_contiguous(
             {columns, rows}
         );
-        return result.size();
+        volatile T* data = rcc::detail::TensorAccess<T>::storage_data(result);
+        return static_cast<T>(data[0] + data[result.size() - 1]);
     });
 
     const double direct_loop = median_us([&] {
