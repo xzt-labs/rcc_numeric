@@ -228,6 +228,7 @@ def write_cpp_fixture(fixture: dict[str, Any], output: Path) -> None:
         "#pragma once",
         "",
         "#include <array>",
+        "#include <cstddef>",
         "#include <cstdint>",
         "#include <string_view>",
         "#include <vector>",
