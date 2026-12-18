@@ -187,10 +187,12 @@ private:
         if (begin == position_) fail("ID de vocabulario no entero");
         std::uint64_t value = 0;
         for (std::size_t i = begin; i < position_; ++i) {
-            value = value * 10 + static_cast<unsigned>(source_[i] - '0');
-            if (value > static_cast<std::uint64_t>(
-                    std::numeric_limits<std::int32_t>::max()))
+            const auto digit = static_cast<unsigned>(source_[i] - '0');
+            const auto maximum = static_cast<std::uint64_t>(
+                std::numeric_limits<std::int32_t>::max());
+            if (value > (maximum - digit) / 10)
                 fail("ID de vocabulario fuera de rango");
+            value = value * 10 + digit;
         }
         return static_cast<std::int32_t>(value);
     }
@@ -290,13 +292,14 @@ public:
         if (vocab_.empty()) throw std::invalid_argument("Vocabulario vacio");
         std::int32_t max_id = -1;
         for (const auto& item : vocab_) {
-            if (item.second < 0) throw std::invalid_argument("ID negativo en vocabulario");
+            if (item.second < 0 || item.second >= 151936)
+                throw std::invalid_argument("ID fuera de la matriz de embedding Qwen3");
             max_id = std::max(max_id, item.second);
         }
         for (const auto& item : added_tokens_) {
             const auto& spec = item.second;
-            if (item.first.empty() || spec.id < 0)
-                throw std::invalid_argument("Added token invalido");
+            if (item.first.empty() || spec.id < 0 || spec.id >= 151936)
+                throw std::invalid_argument("Added token fuera de la matriz de embedding Qwen3");
             if (spec.normalized || spec.lstrip || spec.rstrip || spec.single_word)
                 throw std::invalid_argument("AddedToken flags no soportados por este contrato Qwen3");
             const auto found = vocab_.find(item.first);
