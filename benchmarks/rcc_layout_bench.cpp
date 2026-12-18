@@ -13,7 +13,9 @@ template <typename Fn>
 double median_us(Fn&& fn) {
     for (int i = 0; i < 2; ++i) {
         auto out = fn();
-        volatile double sink = static_cast<double>(out.data_ptr()[out.size() / 2]);
+        volatile double sink = static_cast<double>(
+            out.at({out.shape()[0] / 2, out.shape()[1] / 2})
+        );
         (void)sink;
     }
 
@@ -22,9 +24,11 @@ double median_us(Fn&& fn) {
     for (int i = 0; i < 7; ++i) {
         const auto start = Clock::now();
         auto out = fn();
-        volatile double sink = static_cast<double>(out.data_ptr()[out.size() / 2]);
-        (void)sink;
         const auto stop = Clock::now();
+        volatile double sink = static_cast<double>(
+            out.at({out.shape()[0] / 2, out.shape()[1] / 2})
+        );
+        (void)sink;
         samples.push_back(
             std::chrono::duration<double, std::micro>(stop - start).count()
         );
