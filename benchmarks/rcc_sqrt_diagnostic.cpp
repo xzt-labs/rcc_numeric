@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 using Clock = std::chrono::steady_clock;
@@ -20,8 +21,8 @@ double median_us(Fn&& fn) {
         (void)sink;
     }
     std::vector<double> samples;
-    samples.reserve( 9 );
-    for (int i = 0; i <  9; ++i) {
+    samples.reserve(9);
+    for (int i = 0; i < 9; ++i) {
         const auto begin = Clock::now();
         const auto value = fn();
         const auto end = Clock::now();
