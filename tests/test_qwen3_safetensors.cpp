@@ -108,6 +108,22 @@ int main(int argc, char** argv) {
     catch (const std::invalid_argument&) { rejected = true; }
     assert(rejected);
 
+    // Raw UTF-8 in JSON must be canonical and valid.
+    std::string invalid_utf8 = R"({"x":")";
+    invalid_utf8.push_back(static_cast<char>(0xc0));
+    invalid_utf8.push_back(static_cast<char>(0xaf));
+    invalid_utf8 += R"("})";
+    rejected = false;
+    try { (void)json::Parser(invalid_utf8).parse(); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    assert(rejected);
+
+    // Unknown tensor descriptor fields are rejected.
+    write_fixture(invalid_path,
+        R"({"x":{"dtype":"U8","shape":[1],"data_offsets":[0,1],"extra":0}})",
+        {0});
+    assert(rejects(invalid_path));
+
     // Small synthetic Qwen3 config exercises derived head_dim and GQA mapping.
     const std::string config_json = R"({
       "model_type":"qwen3",
