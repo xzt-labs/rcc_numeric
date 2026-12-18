@@ -99,7 +99,7 @@ int main() {
     assert(invalid);
 
     invalid = false;
-    try { padded.squeeze({5}); }
+    try { padded.squeeze(std::vector<std::ptrdiff_t>{5}); }
     catch (const std::out_of_range&) { invalid = true; }
     assert(invalid);
 
