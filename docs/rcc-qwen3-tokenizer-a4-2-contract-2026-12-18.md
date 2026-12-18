@@ -1,6 +1,6 @@
 # RCC-PY2CPP-001 — A4.2: contrato y oráculo del tokenizer Qwen3-0.6B
 
-**Estado:** núcleo C++ inicial incorporado; CI GCC/Clang/ASan/UBSan y paquete CMake aprobados; paridad diferencial con el tokenizer oficial pendiente.  
+**Estado:** núcleo C++ y harness diferencial incorporados; el usuario ejecutó el oráculo oficial local y reportó 54/54 casos correctos, 0 fallos.  
 **Modelo:** Qwen/Qwen3-0.6B  
 **Revisión del modelo/tokenizer:** c1899de289a04d12100db370d81485cdf75e47ca  
 **Runtime objetivo:** C++17, sin dependencia de Python.
@@ -81,7 +81,7 @@ sh scripts/run_qwen3_tokenizer_differential.sh
 
 El runner compila el harness C++17 contra ICU4C y carga vocab.json/merges.txt locales. Admite una ruta alternativa como primer argumento. Es una prueba local opt-in: los artefactos de modelo no se descargan ni se incluyen en CI. El harness no enlaza Python, Transformers ni Tokenizers.
 
-La generación del header y la incorporación del harness no equivalen a una prueba aprobada. La paridad permanece pendiente hasta que el usuario ejecute el runner con sus artefactos fijados y se revisen todos los resultados.
+La paridad diferencial fue ejecutada localmente por el usuario con los artefactos fijados. Resultado comunicado: 54/54 casos correctos y 0 fallos. Este resultado valida los fixtures cubiertos; no demuestra equivalencia para toda entrada Unicode posible.
 
 ## 5. API C++ incorporada
 
@@ -116,7 +116,7 @@ La matriz de embedding tiene 151936 filas, pero el tokenizer tiene 151643 entrad
 - [x] GCC estricto, Clang estricto, ASan y UBSan aprobados.
 - [x] Instalación/consumo del paquete CMake y compatibilidad de versión aprobados.
 - [x] El generador emite una representación C++ de los mismos fixtures y existe un harness nativo para comparar encode/decode y AddedToken.
-- [ ] La paridad diferencial contra fixtures oficiales sigue pendiente de ejecución local.
+- [x] Paridad diferencial reportada por el usuario: 54/54 casos correctos y 0 fallos.
 
 **Evidencia CI:** commit `4b716e990a885ad4f50e3ab25c81a294bc14b5d4`, workflow `RCC C++ validation`: los tres jobs terminaron en éxito. El workflow `C++ CI` también aprobó Debug y Release con CTest.
 
