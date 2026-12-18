@@ -325,6 +325,7 @@ Tensor<Out> scalar_op_as(
     Tensor<Out> result = preserve_fortran_order
         ? detail::TensorAccess<Out>::make_fortran_contiguous(tensor.shape())
         : Tensor<Out>(tensor.shape());
+    if (element_count == 0) return result;
 
     if (tensor.is_contiguous() || preserve_fortran_order) {
         const T* input_data = detail::TensorAccess<T>::storage_data(tensor) +
@@ -409,6 +410,7 @@ auto unary_op(const Tensor<T>& input, Op operation)
     Tensor<Out> result = preserve_fortran_order
         ? detail::TensorAccess<Out>::make_fortran_contiguous(input.shape())
         : Tensor<Out>(input.shape());
+    if (element_count == 0) return result;
 
     // C- and Fortran-contiguous inputs are traversed in their physical order.
     if (input.is_contiguous() || preserve_fortran_order) {
