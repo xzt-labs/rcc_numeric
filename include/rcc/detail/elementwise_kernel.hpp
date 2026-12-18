@@ -3,6 +3,7 @@
 #include "iteration_plan.hpp"
 #include "sqrt_simd_kernel.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <type_traits>
 #include <utility>
@@ -38,6 +39,62 @@ void contiguous_unary_kernel(
     contiguous_sqrt_kernel<Out>(count, input, output);
 }
 
+// Execute one contiguous output segment. Stride cases are selected once per
+// segment, not once per element. The unit-stride branches expose simple linear
+// loops to the compiler's vectorizer; zero-stride operands are loaded once.
+template<typename Out, typename A, typename B, typename Function>
+void binary_inner_kernel(
+    std::size_t count,
+    const A* a,
+    std::ptrdiff_t a_stride,
+    const B* b,
+    std::ptrdiff_t b_stride,
+    Out* output,
+    Function&& function
+) {
+    if (count == 0) return;
+    auto&& fn = function;
+
+    if (a_stride == 1 && b_stride == 1) {
+        for (std::size_t i = 0; i < count; ++i)
+            output[i] = fn(static_cast<Out>(a[i]), static_cast<Out>(b[i]));
+        return;
+    }
+
+    if (a_stride == 1 && b_stride == 0) {
+        const Out value = static_cast<Out>(*b);
+        for (std::size_t i = 0; i < count; ++i)
+            output[i] = fn(static_cast<Out>(a[i]), value);
+        return;
+    }
+
+    if (a_stride == 0 && b_stride == 1) {
+        const Out value = static_cast<Out>(*a);
+        for (std::size_t i = 0; i < count; ++i)
+            output[i] = fn(value, static_cast<Out>(b[i]));
+        return;
+    }
+
+    if (a_stride == 0 && b_stride == 0) {
+        const Out value = fn(static_cast<Out>(*a), static_cast<Out>(*b));
+        std::fill_n(output, count, value);
+        return;
+    }
+
+    const A* a_current = a;
+    const B* b_current = b;
+    for (std::size_t i = 0; i < count; ++i) {
+        output[i] = fn(
+            static_cast<Out>(*a_current),
+            static_cast<Out>(*b_current)
+        );
+        if (i + 1 < count) {
+            a_current += a_stride;
+            b_current += b_stride;
+        }
+    }
+}
+
 // Rank-2 binary traversal. The inner loop always follows the selected output
 // storage order; operand strides (including zero broadcast strides) are
 // advanced as pointers, without rebuilding coordinates for every element.
@@ -66,20 +123,10 @@ void matrix_binary_kernel(
     if (fortran_order) {
         Out* output_outer = output;
         for (std::size_t column = 0; column < columns; ++column) {
-            const A* a_inner = a_outer;
-            const B* b_inner = b_outer;
-            Out* output_inner = output_outer;
-            for (std::size_t row = 0; row < rows; ++row) {
-                *output_inner = fn(
-                    static_cast<Out>(*a_inner),
-                    static_cast<Out>(*b_inner)
-                );
-                if (row + 1 < rows) {
-                    a_inner += operands[0].strides[0];
-                    b_inner += operands[1].strides[0];
-                }
-                ++output_inner;
-            }
+            binary_inner_kernel(
+                rows, a_outer, operands[0].strides[0],
+                b_outer, operands[1].strides[0], output_outer, fn
+            );
             if (column + 1 < columns) {
                 a_outer += operands[0].strides[1];
                 b_outer += operands[1].strides[1];
@@ -91,19 +138,10 @@ void matrix_binary_kernel(
 
     Out* output_outer = output;
     for (std::size_t row = 0; row < rows; ++row) {
-        const A* a_inner = a_outer;
-        const B* b_inner = b_outer;
-        Out* output_inner = output_outer;
-        for (std::size_t column = 0; column < columns; ++column) {
-            *output_inner++ = fn(
-                static_cast<Out>(*a_inner),
-                static_cast<Out>(*b_inner)
-            );
-            if (column + 1 < columns) {
-                a_inner += operands[0].strides[1];
-                b_inner += operands[1].strides[1];
-            }
-        }
+        binary_inner_kernel(
+            columns, a_outer, operands[0].strides[1],
+            b_outer, operands[1].strides[1], output_outer, fn
+        );
         if (row + 1 < rows) {
             a_outer += operands[0].strides[0];
             b_outer += operands[1].strides[0];
@@ -113,8 +151,8 @@ void matrix_binary_kernel(
 }
 
 // Arbitrary-rank binary traversal. The final axis is handled as a tight
-// inner loop; only outer coordinates are advanced between contiguous output
-// segments. A zero effective stride naturally repeats broadcast values.
+// inner segment; only outer coordinates are advanced between segments. A
+// zero effective stride naturally repeats broadcast values.
 template<typename Out, typename A, typename B, typename Function>
 void strided_binary_kernel(
     const IterationPlan<2>& plan,
@@ -147,22 +185,12 @@ void strided_binary_kernel(
     auto&& fn = function;
 
     for (std::size_t outer = 0; outer < outer_size; ++outer) {
-        const A* a_inner = a_storage + a_base;
-        const B* b_inner = b_storage + b_base;
-        Out* out_inner = output + outer * inner_size;
-        const auto a_stride = operands[0].strides.back();
-        const auto b_stride = operands[1].strides.back();
-
-        for (std::size_t inner = 0; inner < inner_size; ++inner) {
-            *out_inner++ = fn(
-                static_cast<Out>(*a_inner),
-                static_cast<Out>(*b_inner)
-            );
-            if (inner + 1 < inner_size) {
-                a_inner += a_stride;
-                b_inner += b_stride;
-            }
-        }
+        binary_inner_kernel(
+            inner_size,
+            a_storage + a_base, operands[0].strides.back(),
+            b_storage + b_base, operands[1].strides.back(),
+            output + outer * inner_size, fn
+        );
 
         if (outer + 1 == outer_size) break;
         for (std::size_t axis = rank - 1; axis-- > 0;) {
