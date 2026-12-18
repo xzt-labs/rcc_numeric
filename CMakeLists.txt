@@ -7,6 +7,8 @@ option(RCC_BUILD_BENCHMARKS "Build RCC microbenchmarks" OFF)
 option(RCC_ENABLE_SANITIZERS "Enable AddressSanitizer and UBSan on tests" OFF)
 option(RCC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
+find_package(ICU REQUIRED COMPONENTS uc i18n)
+
 add_library(rcc_numeric INTERFACE)
 add_library(rcc::numeric ALIAS rcc_numeric)
 set_target_properties(rcc_numeric PROPERTIES EXPORT_NAME numeric)
@@ -17,6 +19,7 @@ target_include_directories(rcc_numeric
         $<INSTALL_INTERFACE:include>
 )
 target_compile_features(rcc_numeric INTERFACE cxx_std_17)
+target_link_libraries(rcc_numeric INTERFACE ICU::uc ICU::i18n)
 
 if(RCC_BUILD_TESTS)
     enable_testing()
@@ -45,6 +48,7 @@ if(RCC_BUILD_TESTS)
         runtime
         data
         sampling
+        tokenizer
         view_properties_generated
     )
 
