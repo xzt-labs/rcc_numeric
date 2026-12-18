@@ -8,6 +8,7 @@ Python, Transformers, or Hugging Face Tokenizers.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import platform
 from pathlib import Path
@@ -16,6 +17,7 @@ from typing import Any
 
 MODEL_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
 EXPECTED_VOCAB_SIZE = 151936
+TOKENIZER_JSON_SHA256 = "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
 EXPECTED_SPECIAL_IDS = {
     "<|endoftext|>": 151643,
     "<|im_start|>": 151644,
@@ -75,6 +77,8 @@ def load_tokenizer(model_dir: Path) -> tuple[Any, dict[str, str]]:
     )
     if not tokenizer.is_fast:
         raise SystemExit("Se requiere el tokenizer fast basado en tokenizer.json.")
+    if getattr(tokenizer, "add_bos_token", False):
+        raise SystemExit("El tokenizer local inserta BOS; se esperaba add_bos_token=false.")
     # vocab_size excludes added tokens in Transformers; len(tokenizer) includes them.
     actual_vocab_size = len(tokenizer)
     if actual_vocab_size != EXPECTED_VOCAB_SIZE:
@@ -157,8 +161,17 @@ def main() -> int:
             + ". No se realiza ninguna descarga automática."
         )
 
+    tokenizer_json = args.model_dir / "tokenizer.json"
+    digest = hashlib.sha256(tokenizer_json.read_bytes()).hexdigest()
+    if digest != TOKENIZER_JSON_SHA256:
+        raise SystemExit(
+            f"SHA-256 de tokenizer.json incorrecto: {digest}; "
+            f"se esperaba {TOKENIZER_JSON_SHA256}."
+        )
+
     tokenizer, versions = load_tokenizer(args.model_dir)
     fixture = build_fixture(tokenizer, versions)
+    fixture["tokenizer_json_sha256"] = digest
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
         json.dumps(fixture, ensure_ascii=False, indent=2) + "\n",
