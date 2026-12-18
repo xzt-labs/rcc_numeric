@@ -58,7 +58,16 @@ Matriz mínima:
 | Cadenas parecidas | texto parcial como <|im_start o token con caracteres adicionales | no reconocer falsos tokens |
 | Entradas límite | cadena vacía, un byte, UTF-8 inválido si la API lo admite | errores y límites |
 
-Los fixtures registrarán el texto de entrada, IDs exactos, texto decodificado, IDs especiales identificados y metadatos de la versión del oráculo. La comparación primaria de encode será igualdad exacta de IDs; la de decode tendrá en cuenta la política de reemplazo del tokenizer.
+Los fixtures registrarán el texto de entrada, IDs exactos, texto decodificado, IDs especiales identificados y metadatos de la versión del oráculo. El generador está en scripts/generate_qwen3_tokenizer_fixtures.py; exige artefactos locales, valida el SHA-256 fijado de tokenizer.json, el tamaño total del vocabulario y los IDs especiales, y no descarga archivos. La comparación primaria de encode será igualdad exacta de IDs; la de decode tendrá en cuenta la política de reemplazo del tokenizer.
+
+Cuando los artefactos estén disponibles localmente, el comando de generación será:
+
+```bash
+python3 scripts/generate_qwen3_tokenizer_fixtures.py \\
+  --model-dir models/qwen3-0.6b/artifacts
+```
+
+El resultado predeterminado se escribe en tests/fixtures/qwen3-0.6b-tokenizer-reference.json. Transformers y Tokenizers son dependencias del entorno de generación de fixtures, no del runtime RCC.
 
 ## 5. Criterios de aceptación
 
