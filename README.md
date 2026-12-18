@@ -21,7 +21,7 @@ RCC Numeric is an independent C++17 tensor and AI-compute engine with a planned 
 
 ## Build and test
 
-Requirements: a C++17 compiler (GCC 13+ recommended).
+Requirements: a C++17 compiler (GCC 13+ recommended), ICU4C development libraries (`uc` and `i18n`) and `pkg-config` for the direct test scripts. On Ubuntu/Debian: `sudo apt-get install libicu-dev pkg-config`.
 
 CMake build:
 
