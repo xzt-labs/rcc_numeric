@@ -50,6 +50,7 @@ if(RCC_BUILD_TESTS)
         sampling
         tokenizer
         qwen3_safetensors
+        qwen3_math_fixtures
         view_properties_generated
     )
 
@@ -70,7 +71,12 @@ if(RCC_BUILD_TESTS)
                 -fsanitize=address,undefined
             )
         endif()
-        add_test(NAME ${suite} COMMAND test_${suite})
+        if(suite STREQUAL "qwen3_math_fixtures")
+            add_test(NAME ${suite} COMMAND test_${suite}
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/qwen3_math_reference.json")
+        else()
+            add_test(NAME ${suite} COMMAND test_${suite})
+        endif()
     endforeach()
 endif()
 

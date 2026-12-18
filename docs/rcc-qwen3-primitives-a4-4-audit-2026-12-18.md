@@ -23,6 +23,15 @@ Determinar qué primitivas existentes en RCC pueden reutilizarse para el grafo Q
 | Proyección final / logits | `Linear<T>`, `matmul` | Base existente. Validar embedding compartido y orientación de LM head. |
 | KV cache | `KVCache<T>` en módulos | Existe para la atención genérica. Falta verificar layout GQA, posiciones y equivalencia incremental específica Qwen3. |
 
+## A4.4.1 — Primera entrega de fixtures
+
+Se añadieron:
+- `tests/fixtures/qwen3_math_reference.json`: un caso RMSNorm y tres casos RoPE split-half (posición cero, uno y una posición no contigua).
+- `scripts/verify_qwen3_math_fixtures.py`: verificación reproducible con ecuaciones escalares Python independientes.
+- `tests/test_qwen3_math_fixtures.cpp`: compara la primitiva RCC RMSNorm con el fixture; carga los casos RoPE, cuya comparación con C++ queda para A4.4.2.
+
+**Límite de procedencia:** los valores se calculan con ecuaciones escalares Python en binary64. El archivo identifica la revisión Qwen3 fijada como objetivo, pero declara expresamente que todavía no son exportaciones de Hugging Face Transformers. No se presentan como oráculo HF ni como prueba de paridad. Antes de cerrar A4.4.1 completa, falta generar/contrastar fixtures con la implementación HF fijada y registrar su versión exacta.
+
 ## Hallazgos de compatibilidad que bloquean reutilización directa
 
 1. **Dimensiones de proyección distintas.** En Qwen3-0.6B, `hidden_size=1024`, `num_attention_heads=16`, `num_key_value_heads=8` y `head_dim=128`. Por tanto, Q proyecta a 2048 elementos y K/V a 1024; la clase genérica `MultiHeadAttention` actual usa proyecciones simétricas de embedding a embedding y no representa este contrato.

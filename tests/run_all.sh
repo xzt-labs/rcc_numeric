@@ -6,7 +6,7 @@ CXX="${CXX:-g++}"
 BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/rcc_numeric-tests.XXXXXX")"
 trap 'rm -rf "$BUILD_DIR"' EXIT HUP INT TERM
 
-for suite in tensor operations integer_overflow integer_reductions core_boundaries dtype_conversion dtype_promotion scalar_promotion shape_manipulation axis_manipulation linalg nn autograd optim losses checkpoint serialization training modules layers_training runtime data sampling tokenizer qwen3_safetensors
+for suite in tensor operations integer_overflow integer_reductions core_boundaries dtype_conversion dtype_promotion scalar_promotion shape_manipulation axis_manipulation linalg nn autograd optim losses checkpoint serialization training modules layers_training runtime data sampling tokenizer qwen3_safetensors qwen3_math_fixtures
 do
     source="$ROOT/tests/test_${suite}.cpp"
     binary="$BUILD_DIR/test_${suite}"
@@ -24,7 +24,13 @@ do
     fi
 
     printf '===== EJECUTANDO test_%s =====\n' "$suite"
-    "$binary"
+    if [ "$suite" = qwen3_math_fixtures ]; then
+        "$binary" "$ROOT/tests/fixtures/qwen3_math_reference.json"
+    else
+        "$binary"
+    fi
 done
+
+python3 "$ROOT/scripts/verify_qwen3_math_fixtures.py" "$ROOT/tests/fixtures/qwen3_math_reference.json"
 
 printf '\nTODAS LAS SUITES RCC: OK\n'
