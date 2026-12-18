@@ -1,8 +1,8 @@
 #include "rcc/linalg.hpp"
 
-#include <algorithm>\n#include <chrono>
+#include <algorithm>
+#include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -39,16 +39,16 @@ int main(int argc, char** argv) {
         const auto input_path = std::string(argv[2]);
         const auto output_path = std::string(argv[3]);
         const auto repetitions = std::stoi(argv[4]);
-        if (n == 0 || repetitions < 1) throw std::invalid_argument("invalid N/repetitions");
+        if (n == 0 || repetitions < 3) throw std::invalid_argument("invalid N/repetitions");
 
         const auto count = n * n;
-        const auto left_values = read_floats(input_path, count * 2);
-        std::vector<float> a(left_values.begin(), left_values.begin() + count);
-        std::vector<float> b(left_values.begin() + count, left_values.end());
+        const auto input_values = read_floats(input_path, count * 2);
+        std::vector<float> a(input_values.begin(), input_values.begin() + count);
+        std::vector<float> b(input_values.begin() + count, input_values.end());
         rcc::Tensor<float> left({n, n}, std::move(a));
         rcc::Tensor<float> right({n, n}, std::move(b));
 
-        (void)rcc::matmul(left, right); // warmup
+        (void)rcc::matmul(left, right);
         std::vector<double> samples;
         samples.reserve(static_cast<std::size_t>(repetitions));
         rcc::Tensor<float> result({n, n});
@@ -58,15 +58,25 @@ int main(int argc, char** argv) {
             const auto stop = std::chrono::steady_clock::now();
             samples.push_back(std::chrono::duration<double, std::milli>(stop - start).count());
         }
-        std::vector<float> output_values(count);\n        std::copy(result.data_ptr(), result.data_ptr() + count, output_values.begin());\n        write_floats(output_path, output_values);
+
+        std::vector<float> output_values(count);
+        std::copy(result.data_ptr(), result.data_ptr() + count, output_values.begin());
+        write_floats(output_path, output_values);
 
         double total = 0.0;
         for (double value : samples) total += value;
-        const double mean_ms = total / samples.size();
-        const double gflops = (2.0 * static_cast<double>(n) * n * n) / (mean_ms * 1.0e6);
+        const double mean_ms = total / static_cast<double>(samples.size());
+        std::sort(samples.begin(), samples.end());
+        const double median_ms = samples[samples.size() / 2];
+        const double p95_ms = samples[static_cast<std::size_t>(
+            0.95 * static_cast<double>(samples.size() - 1))];
+        const double gflops =
+            (2.0 * static_cast<double>(n) * n * n) / (median_ms * 1.0e6);
         std::cout << std::setprecision(12)
                   << "{\"backend\":\"RCC-C++\",\"n\":" << n
+                  << ",\"median_ms\":" << median_ms
                   << ",\"mean_ms\":" << mean_ms
+                  << ",\"p95_ms\":" << p95_ms
                   << ",\"gflops\":" << gflops << "}\n";
     } catch (const std::exception& error) {
         std::cerr << "benchmark error: " << error.what() << '\n';
