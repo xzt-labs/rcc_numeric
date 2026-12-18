@@ -46,8 +46,8 @@ int main() {
     auto row_plan = IterationPlan<2>::make(
         {2, 3},
         std::array<IterationOperand, 2>{{
-            {&plan_matrix, sizeof(float)},
-            {&plan_row, sizeof(float)}
+            {&plan_matrix, sizeof(float), 6},
+            {&plan_row, sizeof(float), 4}
         }}
     );
     assert(row_plan.size() == 6);
@@ -69,8 +69,8 @@ int main() {
     auto outer_plan = IterationPlan<2>::make(
         {2, 3},
         std::array<IterationOperand, 2>{{
-            {&plan_column, sizeof(float)},
-            {&plan_row_outer, sizeof(float)}
+            {&plan_column, sizeof(float), 2},
+            {&plan_row_outer, sizeof(float), 3}
         }}
     );
     assert(outer_plan.operands()[0].strides ==
@@ -82,7 +82,7 @@ int main() {
     auto transpose_plan = IterationPlan<1>::make(
         {2, 3},
         std::array<IterationOperand, 1>{{
-            {&plan_transposed, sizeof(float)}
+            {&plan_transposed, sizeof(float), 8}
         }}
     );
     std::vector<std::ptrdiff_t> transpose_offsets;
@@ -95,7 +95,7 @@ int main() {
     rcc::detail::TensorLayout plan_scalar({}, {}, 3);
     auto scalar_plan = IterationPlan<1>::make(
         {}, std::array<IterationOperand, 1>{{
-            {&plan_scalar, sizeof(double)}
+            {&plan_scalar, sizeof(double), 4}
         }}
     );
     std::size_t scalar_visits = 0;
@@ -109,7 +109,7 @@ int main() {
     rcc::detail::TensorLayout plan_empty({2, 0, 3}, {0, 0, 0}, 0);
     auto empty_plan = IterationPlan<1>::make(
         {2, 0, 3}, std::array<IterationOperand, 1>{{
-            {&plan_empty, sizeof(float)}
+            {&plan_empty, sizeof(float), 0}
         }}
     );
     assert(empty_plan.size() == 0);
@@ -122,7 +122,7 @@ int main() {
     try {
         (void)IterationPlan<1>::make(
             {2, 3}, std::array<IterationOperand, 1>{{
-                {&incompatible_plan_layout, sizeof(float)}
+                {&incompatible_plan_layout, sizeof(float), 4}
             }}
         );
     } catch (const std::invalid_argument&) {
