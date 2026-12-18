@@ -38,6 +38,7 @@ if(RCC_BUILD_TESTS)
         optim
         losses
         checkpoint
+        serialization
         training
         modules
         layers_training
