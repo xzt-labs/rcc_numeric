@@ -13,3 +13,6 @@
 #include "losses.hpp"
 
 #include "tokenizer.hpp"
+#include "json.hpp"
+#include "safetensors.hpp"
+#include "qwen3_config.hpp"
