@@ -128,7 +128,7 @@ def main() -> int:
     print(f"{'dtype':<8} {'caso':<23} {'shape salida':<22} "
           f"{'elementos':>10} {'RCC us':>11} {'NumPy us':>11} {'RCC/NP':>9}")
     print("-" * 102)
-    for dtype_name, case_name, _, output_shape, rcc_us, numpy_us, ratio in rows:
+    for dtype_name, case_name, output_shape, rcc_us, numpy_us, ratio in rows:
         elements = math.prod(output_shape)
         print(f"{dtype_name:<8} {case_name:<23} {str(output_shape):<22} "
               f"{elements:>10d} {rcc_us:>11.2f} {numpy_us:>11.2f} "
