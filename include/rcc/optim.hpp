@@ -86,7 +86,9 @@ template<typename T> OptimizerTensorState<T> capture_tensor(const Tensor<T>& t) 
 }
 template<typename T> std::vector<OptimizerTensorState<T>> capture_tensors(const std::vector<Tensor<T>>& ts) {
     std::vector<OptimizerTensorState<T>> r; r.reserve(ts.size());
-    for(const auto& t:ts) r.push_back(capture_tensor(t)); return r;
+    for (const auto& t : ts)
+        r.push_back(capture_tensor(t));
+    return r;
 }
 template<typename T> void validate_tensor_states(const std::vector<OptimizerTensorState<T>>& ss,const std::vector<Variable<T>>& ps) {
     if(ss.size()!=ps.size()) throw std::invalid_argument("Cantidad de estados del optimizador incompatible");
