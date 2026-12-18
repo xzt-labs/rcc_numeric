@@ -45,7 +45,7 @@ if(RCC_BUILD_TESTS)
         runtime
         data
         sampling
-        view_properties
+        view_properties_generated
     )
 
     foreach(suite IN LISTS RCC_TEST_SUITES)
