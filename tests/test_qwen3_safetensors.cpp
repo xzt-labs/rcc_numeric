@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -171,6 +172,50 @@ int main(int argc, char** argv) {
         }
     }
     assert(found_q && found_k && found_gate);
+
+    // Build a complete synthetic BF16 Safetensors file from the derived map.
+    auto make_qwen_header = [&](const std::string& omitted_name) {
+        std::ostringstream header;
+        header << '{';
+        std::uint64_t offset = 0;
+        bool first = true;
+        for (const auto& spec : specs) {
+            if (!spec.required || spec.name == omitted_name) continue;
+            std::size_t elements = 1;
+            for (const auto dimension : spec.shape) elements *= dimension;
+            const auto bytes = static_cast<std::uint64_t>(elements) * 2;
+            if (!first) header << ',';
+            first = false;
+            header << '"' << spec.name << R"(":{"dtype":"BF16","shape":[)";
+            for (std::size_t i = 0; i < spec.shape.size(); ++i) {
+                if (i) header << ',';
+                header << spec.shape[i];
+            }
+            header << R"(],"data_offsets":[)" << offset << ','
+                   << (offset + bytes) << "]}";
+            offset += bytes;
+        }
+        header << '}';
+        return std::make_pair(header.str(), offset);
+    };
+    const auto complete_header = make_qwen_header("");
+    write_fixture(valid_path, complete_header.first,
+        std::vector<unsigned char>(static_cast<std::size_t>(complete_header.second), 0));
+    io::SafeTensorFile mapped_file(valid_path);
+    const auto mapped_report = model::validate_qwen3_safetensors(config, mapped_file);
+    assert(mapped_report.required_tensors == 24);
+    assert(mapped_report.optional_tensors_present == 0);
+    assert(mapped_report.total_weight_bytes == complete_header.second);
+
+    // Missing required tensors fail closed.
+    const auto incomplete_header = make_qwen_header("model.norm.weight");
+    write_fixture(invalid_path, incomplete_header.first,
+        std::vector<unsigned char>(static_cast<std::size_t>(incomplete_header.second), 0));
+    io::SafeTensorFile incomplete_file(invalid_path);
+    rejected = false;
+    try { (void)model::validate_qwen3_safetensors(config, incomplete_file); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    assert(rejected);
 
     // Wrong architecture and invalid GQA ratios fail closed.
     rejected = false;
