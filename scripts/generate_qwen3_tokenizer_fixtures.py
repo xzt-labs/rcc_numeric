@@ -75,9 +75,11 @@ def load_tokenizer(model_dir: Path) -> tuple[Any, dict[str, str]]:
     )
     if not tokenizer.is_fast:
         raise SystemExit("Se requiere el tokenizer fast basado en tokenizer.json.")
-    if tokenizer.vocab_size != EXPECTED_VOCAB_SIZE:
+    # vocab_size excludes added tokens in Transformers; len(tokenizer) includes them.
+    actual_vocab_size = len(tokenizer)
+    if actual_vocab_size != EXPECTED_VOCAB_SIZE:
         raise SystemExit(
-            f"Vocabulario inesperado: {tokenizer.vocab_size}; "
+            f"Vocabulario total inesperado: {actual_vocab_size}; "
             f"se esperaba {EXPECTED_VOCAB_SIZE}."
         )
 
