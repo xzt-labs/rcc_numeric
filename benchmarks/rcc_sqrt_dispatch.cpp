@@ -5,8 +5,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 using Clock = std::chrono::steady_clock;
