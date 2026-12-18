@@ -81,7 +81,7 @@ void run(std::size_t rows, std::size_t columns) {
     const auto checked = rcc::sqrt(input);
     for (std::size_t i = 0; i < count; ++i) {
         if (checked.data_ptr()[i] != std::sqrt(input.data_ptr()[i])) {
-            std::cerr << "sqrt dispatch mismatch at element " << i << '\\n';
+            std::cerr << "sqrt dispatch mismatch at element " << i << '\n';
             std::exit(2);
         }
     }
@@ -89,11 +89,11 @@ void run(std::size_t rows, std::size_t columns) {
     std::cout << (sizeof(T) == sizeof(float) ? "float32" : "float64")
               << ',' << rows << ',' << columns
               << ',' << std::fixed << std::setprecision(3)
-              << api << ',' << manual_simd << ',' << manual_generic << '\\n';
+              << api << ',' << manual_simd << ',' << manual_generic << '\n';
 }
 
 int main() {
-    std::cout << "dtype,rows,columns,api_us,manual_simd_us,manual_generic_us\\n";
+    std::cout << "dtype,rows,columns,api_us,manual_simd_us,manual_generic_us\n";
     for (const auto shape : {
             std::pair<std::size_t, std::size_t>{128, 128},
             {512, 512},
