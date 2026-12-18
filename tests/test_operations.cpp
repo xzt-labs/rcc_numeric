@@ -6,6 +6,7 @@
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
+#include <vector>
 
 int main() {
     using namespace rcc;
@@ -36,6 +37,14 @@ int main() {
     assert(transposed_plus_one.at({0, 1}) == 5);
     assert(transposed_plus_one.at({2, 1}) == 7);
 
+    // Scalar elementwise operations preserve the physical order of
+    // Fortran-contiguous transpose views as well.
+    auto transposed_scaled = multiply(transposed, 2.0f);
+    assert(transposed_scaled.is_fortran_contiguous());
+    assert(!transposed_scaled.is_contiguous());
+    assert(transposed_scaled.at({0, 1}) == 8.0f);
+    assert(transposed_scaled.at({2, 1}) == 12.0f);
+
     auto d = multiply(c, 2.0f);
     assert(d.at({0, 0}) == 22);
     assert(d.at({1, 2}) == 72);
@@ -57,6 +66,57 @@ int main() {
 
     auto j = log(Tensor<float>({1}, {1}));
     assert(std::abs(j.at({0})) < 1e-6f);
+
+    // Strided unary kernel: transpose views avoid per-element unravel_index/at.
+    auto transposed_sqrt = sqrt(transposed);
+    assert(transposed_sqrt.shape() == transposed.shape());
+    assert(std::abs(transposed_sqrt.at({0, 1}) - 2.0f) < 1e-6f);
+    assert(std::abs(transposed_sqrt.at({2, 1}) - std::sqrt(6.0f)) < 1e-6f);
+    assert(transposed_sqrt.is_fortran_contiguous());
+    assert(!transposed_sqrt.is_contiguous());
+
+    // Fortran-order unary output: non-square transpose preserves physical
+    // traversal order and can be materialized as C-contiguous on demand.
+    std::vector<float> fortran_values(37 * 41);
+    for (std::size_t i = 0; i < fortran_values.size(); ++i)
+        fortran_values[i] = static_cast<float>(i + 1);
+    Tensor<float> fortran_source({37, 41}, std::move(fortran_values));
+    const auto fortran_view = fortran_source.transpose();
+    const auto fortran_result = sqrt(fortran_view);
+    assert(fortran_result.shape() == std::vector<std::size_t>({41, 37}));
+    assert(fortran_result.is_fortran_contiguous());
+    assert(!fortran_result.is_contiguous());
+    assert(std::abs(fortran_result.at({0, 0}) - 1.0f) < 1e-6f);
+    assert(std::abs(
+        fortran_result.at({17, 23}) -
+        std::sqrt(fortran_source.at({23, 17}))
+    ) < 1e-6f);
+    assert(std::abs(
+        fortran_result.at({40, 36}) -
+        std::sqrt(fortran_source.at({36, 40}))
+    ) < 1e-6f);
+    auto c_order_result = fortran_result.contiguous();
+    assert(c_order_result.is_contiguous());
+    assert(c_order_result.at({17, 23}) == fortran_result.at({17, 23}));
+    assert(c_order_result.at({40, 36}) == fortran_result.at({40, 36}));
+    assert(c_order_result.at({0, 0}) == fortran_result.at({0, 0}));
+
+    // A Fortran-contiguous view with a non-zero storage offset must also
+    // materialize correctly without reconstructing an index per element.
+    auto fortran_offset_view = fortran_view.slice(1, 1, 36);
+    assert(fortran_offset_view.is_fortran_contiguous());
+    auto offset_c_result = fortran_offset_view.contiguous();
+    assert(offset_c_result.is_contiguous());
+    assert(offset_c_result.at({0, 7}) == fortran_offset_view.at({0, 7}));
+    assert(offset_c_result.at({40, 34}) == fortran_offset_view.at({40, 34}));
+
+    bool fortran_data_ptr_rejected = false;
+    try {
+        (void)fortran_result.data_ptr();
+    } catch (const std::logic_error&) {
+        fortran_data_ptr_rejected = true;
+    }
+    assert(fortran_data_ptr_rejected);
 
     // Broadcasting con dos dimensiones
     Tensor<float> x({2, 1}, {10, 20});
@@ -112,7 +172,8 @@ int main() {
     // Binary operations over two non-contiguous views must preserve strides.
     auto transposed_sum = add(transposed, transposed);
     assert(transposed_sum.shape() == transposed.shape());
-    assert(transposed_sum.is_contiguous());
+    assert(transposed_sum.is_fortran_contiguous());
+    assert(!transposed_sum.is_contiguous());
     assert(transposed_sum.at({0, 1}) == 8);
     assert(transposed_sum.at({2, 1}) == 12);
 

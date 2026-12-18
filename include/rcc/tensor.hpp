@@ -358,9 +358,63 @@ public:
         return true;
     }
 
+    // True when logical elements occupy one contiguous buffer in
+    // column-major (Fortran) order. This is distinct from C-contiguous.
+    bool is_fortran_contiguous() const {
+        if (size() == 0) return true;
+
+        std::size_t expected = sizeof(T);
+        for (std::size_t i = 0; i < layout_.shape().size(); ++i) {
+            if (layout_.shape()[i] > 1) {
+                if (expected > static_cast<std::size_t>(
+                        std::numeric_limits<std::ptrdiff_t>::max()))
+                    throw std::overflow_error("Stride demasiado grande");
+                if (layout_.strides()[i] !=
+                    static_cast<std::ptrdiff_t>(expected))
+                    return false;
+            }
+
+            if (layout_.shape()[i] != 0 &&
+                expected > std::numeric_limits<std::size_t>::max() /
+                    layout_.shape()[i])
+                throw std::overflow_error("Stride demasiado grande");
+
+            expected *= layout_.shape()[i];
+        }
+        return true;
+    }
+
     Tensor contiguous() const {
         if (is_contiguous()) return *this;
         Tensor result(layout_.shape());
+        if (size() == 0) return result;
+
+        // Materialize a Fortran-contiguous matrix as row-major storage.
+        // Coordinates are established once per row; the source pointer then
+        // advances by its prepared column stride, avoiding per-element
+        // coordinate vectors, division, modulo, and checked at() calls.
+        if (layout_.shape().size() == 2 && is_fortran_contiguous()) {
+            const std::size_t rows = layout_.shape()[0];
+            const std::size_t columns = layout_.shape()[1];
+            const T* source_row =
+                storage_->data() + static_cast<std::size_t>(layout_.offset());
+            T* destination_row = result.data_ptr();
+
+            for (std::size_t row = 0; row < rows; ++row) {
+                const T* source_element = source_row;
+                for (std::size_t column = 0; column < columns; ++column) {
+                    destination_row[column] = *source_element;
+                    if (column + 1 < columns)
+                        source_element += rows;
+                }
+                if (row + 1 < rows) {
+                    ++source_row;
+                    destination_row += columns;
+                }
+            }
+            return result;
+        }
+
         for (std::size_t i = 0; i < size(); ++i) {
             std::vector<std::size_t> index(layout_.shape().size());
             std::size_t remaining = i;

@@ -3,6 +3,7 @@
 #include "tensor.hpp"
 #include "detail/iteration_plan.hpp"
 #include "detail/tensor_access.hpp"
+#include "detail/elementwise_kernel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -221,11 +222,18 @@ Tensor<Out> binary_op_as(
         a.shape(), b.shape()
     );
 
-    Tensor<Out> result(output_shape);
+    const bool preserve_fortran_order =
+        output_shape.size() == 2 &&
+        a.shape() == output_shape && b.shape() == output_shape &&
+        a.is_fortran_contiguous() && b.is_fortran_contiguous() &&
+        !a.is_contiguous() && !b.is_contiguous();
+
+    Tensor<Out> result = preserve_fortran_order
+        ? detail::TensorAccess<Out>::make_fortran_contiguous(output_shape)
+        : Tensor<Out>(output_shape);
     const std::size_t output_size = result.size();
 
-    // Fast path: identical shapes and contiguous storage need no index
-    // reconstruction, broadcasting, or per-element bounds checks.
+    // Same-layout contiguous inputs use a single linear pass.
     if (a.shape() == b.shape() &&
         a.is_contiguous() && b.is_contiguous()) {
         const A* a_data = a.data_ptr();
@@ -253,17 +261,20 @@ Tensor<Out> binary_op_as(
 
     const A* a_storage = detail::TensorAccess<A>::storage_data(a);
     const B* b_storage = detail::TensorAccess<B>::storage_data(b);
-    Out* out_data = result.data_ptr();
+    Out* out_data = preserve_fortran_order
+        ? detail::TensorAccess<Out>::storage_data(result)
+        : result.data_ptr();
 
-    plan.for_each([&](std::size_t linear, const auto& offsets) {
-        const Out av = static_cast<Out>(
-            a_storage[static_cast<std::size_t>(offsets[0])]
+    if (output_shape.size() == 2) {
+        detail::matrix_binary_kernel<Out>(
+            plan, a_storage, b_storage, out_data,
+            preserve_fortran_order, operation
         );
-        const Out bv = static_cast<Out>(
-            b_storage[static_cast<std::size_t>(offsets[1])]
+    } else {
+        detail::strided_binary_kernel<Out>(
+            plan, a_storage, b_storage, out_data, operation
         );
-        out_data[linear] = operation(av, bv);
-    });
+    }
 
     return result;
 }
@@ -306,28 +317,44 @@ Tensor<Out> scalar_op_as(
     Scalar scalar,
     Op operation
 ) {
-    Tensor<Out> result(tensor.shape());
     const std::size_t element_count = tensor.size();
     const Out converted_scalar = static_cast<Out>(scalar);
+    const bool preserve_fortran_order =
+        tensor.is_fortran_contiguous() && !tensor.is_contiguous();
 
-    // Fast path for contiguous tensors. Keep the indexed fallback for views.
-    if (tensor.is_contiguous()) {
-        const T* input_data = tensor.data_ptr();
-        Out* output_data = result.data_ptr();
-        for (std::size_t i = 0; i < element_count; ++i) {
-            output_data[i] = operation(
-                static_cast<Out>(input_data[i]), converted_scalar
+    Tensor<Out> result = preserve_fortran_order
+        ? detail::TensorAccess<Out>::make_fortran_contiguous(tensor.shape())
+        : Tensor<Out>(tensor.shape());
+    if (element_count == 0) return result;
+
+    if (tensor.is_contiguous() || preserve_fortran_order) {
+        const T* input_data = detail::TensorAccess<T>::storage_data(tensor) +
+            static_cast<std::size_t>(
+                detail::TensorAccess<T>::layout(tensor).offset()
             );
-        }
+        Out* output_data = preserve_fortran_order
+            ? detail::TensorAccess<Out>::storage_data(result)
+            : result.data_ptr();
+        detail::contiguous_unary_kernel<Out>(
+            element_count, input_data, output_data,
+            [&](Out value) { return operation(value, converted_scalar); }
+        );
         return result;
     }
 
-    for (std::size_t i = 0; i < element_count; ++i) {
-        const auto index = unravel_index(i, tensor.shape());
-        const Out value = static_cast<Out>(tensor.at(index));
-
-        result.at(index) = operation(value, converted_scalar);
-    }
+    const auto& layout = detail::TensorAccess<T>::layout(tensor);
+    const auto plan = detail::IterationPlan<1>::make(
+        tensor.shape(),
+        std::array<detail::IterationOperand, 1>{{
+            {&layout, sizeof(T), detail::TensorAccess<T>::storage_size(tensor)}
+        }}
+    );
+    detail::strided_unary_kernel<Out>(
+        plan,
+        detail::TensorAccess<T>::storage_data(tensor),
+        result.data_ptr(),
+        [&](Out value) { return operation(value, converted_scalar); }
+    );
 
     return result;
 }
@@ -376,27 +403,43 @@ auto unary_op(const Tensor<T>& input, Op operation)
     -> Tensor<unary_dtype_t<T>> {
     using Out = unary_dtype_t<T>;
 
-    Tensor<Out> result(input.shape());
     const std::size_t element_count = input.size();
+    const bool preserve_fortran_order =
+        input.is_fortran_contiguous() && !input.is_contiguous();
 
-    // Fast path for contiguous storage; non-contiguous views retain the
-    // stride-aware indexed implementation below.
-    if (input.is_contiguous()) {
-        const T* input_data = input.data_ptr();
-        Out* output_data = result.data_ptr();
-        for (std::size_t i = 0; i < element_count; ++i) {
-            output_data[i] = operation(static_cast<Out>(input_data[i]));
-        }
+    Tensor<Out> result = preserve_fortran_order
+        ? detail::TensorAccess<Out>::make_fortran_contiguous(input.shape())
+        : Tensor<Out>(input.shape());
+    if (element_count == 0) return result;
+
+    // C- and Fortran-contiguous inputs are traversed in their physical order.
+    if (input.is_contiguous() || preserve_fortran_order) {
+        const auto& layout = detail::TensorAccess<T>::layout(input);
+        const T* input_data = detail::TensorAccess<T>::storage_data(input) +
+            static_cast<std::size_t>(layout.offset());
+        Out* output_data = preserve_fortran_order
+            ? detail::TensorAccess<Out>::storage_data(result)
+            : result.data_ptr();
+        detail::contiguous_unary_kernel<Out>(
+            element_count, input_data, output_data, operation
+        );
         return result;
     }
 
-    for (std::size_t i = 0; i < element_count; ++i) {
-        const auto index = unravel_index(i, input.shape());
 
-        result.at(index) = operation(
-            static_cast<Out>(input.at(index))
-        );
-    }
+    const auto& layout = detail::TensorAccess<T>::layout(input);
+    const auto plan = detail::IterationPlan<1>::make(
+        input.shape(),
+        std::array<detail::IterationOperand, 1>{{
+            {&layout, sizeof(T), detail::TensorAccess<T>::storage_size(input)}
+        }}
+    );
+    detail::strided_unary_kernel<Out>(
+        plan,
+        detail::TensorAccess<T>::storage_data(input),
+        result.data_ptr(),
+        operation
+    );
 
     return result;
 }
