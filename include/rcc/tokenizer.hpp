@@ -388,6 +388,11 @@ public:
                               std::move(added_tokens));
     }
 
+    static Qwen3Tokenizer from_qwen3_files(const std::string& vocab_path,
+                                            const std::string& merges_path) {
+        return from_files(vocab_path, merges_path, qwen3_default_added_tokens());
+    }
+
     std::vector<std::int32_t> encode(const std::string& text) const {
         std::vector<std::int32_t> ids;
         std::size_t cursor = 0;
