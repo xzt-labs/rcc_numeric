@@ -15,13 +15,18 @@ using Clock = std::chrono::steady_clock;
 
 template<class Fn>
 double median_us(Fn&& fn) {
-    for (int i = 0; i < 3; ++i) fn();
+    for (int i = 0; i < 3; ++i) {
+        volatile auto sink = fn();
+        (void)sink;
+    }
     std::vector<double> samples;
     samples.reserve( 9 );
     for (int i = 0; i <  9; ++i) {
         const auto begin = Clock::now();
-        fn();
+        const auto value = fn();
         const auto end = Clock::now();
+        volatile auto sink = value;
+        (void)sink;
         samples.push_back(
             std::chrono::duration<double, std::micro>(end - begin).count()
         );
@@ -45,13 +50,13 @@ void run(std::size_t rows, std::size_t columns) {
         auto result = rcc::detail::TensorAccess<T>::make_fortran_contiguous(
             {columns, rows}
         );
-        volatile std::size_t sink = result.size();
-        (void)sink;
+        return result.size();
     });
 
     const double direct_loop = median_us([&] {
         for (std::size_t i = 0; i < count; ++i)
             output[i] = std::sqrt(input[i]);
+        return output[count / 2];
     });
 
     const double shared_kernel = median_us([&] {
@@ -59,12 +64,12 @@ void run(std::size_t rows, std::size_t columns) {
             count, input.data(), output.data(),
             [](T value) { return std::sqrt(value); }
         );
+        return output[count / 2];
     });
 
     const double rcc_total = median_us([&] {
         auto result = rcc::sqrt(transposed);
-        volatile T sink = result.at({columns / 2, rows / 2});
-        (void)sink;
+        return result.at({columns / 2, rows / 2});
     });
 
     // Validate every element outside the timed region.
