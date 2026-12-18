@@ -1043,9 +1043,12 @@ Variable<T> layer_norm(
                 T row_scale = T{0};
                 for (std::size_t col = 0; col < features; ++col) {
                     index.back() = col;
-                    row_scale = std::max(
-                        row_scale, std::abs(x->data.at(index))
-                    );
+                    const T value = x->data.at(index);
+                    if (!std::isfinite(value)) {
+                        row_scale = std::numeric_limits<T>::quiet_NaN();
+                        break;
+                    }
+                    row_scale = std::max(row_scale, std::abs(value));
                 }
 
                 T mean_scaled = T{0};
@@ -1141,9 +1144,12 @@ Variable<T> rms_norm(
                 T row_scale = T{0};
                 for (std::size_t col = 0; col < features; ++col) {
                     index.back() = col;
-                    row_scale = std::max(
-                        row_scale, std::abs(x->data.at(index))
-                    );
+                    const T value = x->data.at(index);
+                    if (!std::isfinite(value)) {
+                        row_scale = std::numeric_limits<T>::quiet_NaN();
+                        break;
+                    }
+                    row_scale = std::max(row_scale, std::abs(value));
                 }
                 T square_sum = T{0};
                 if (row_scale != T{0} && std::isfinite(row_scale)) {
