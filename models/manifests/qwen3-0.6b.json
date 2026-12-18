@@ -27,6 +27,13 @@
   },
   "files": [
     {
+      "path": "LICENSE",
+      "source": "safetensors",
+      "size_bytes": 11343,
+      "git_blob_sha1": "6634c8cc3133b3848ec74b9f275acaaa1ea618ab",
+      "required": true
+    },
+    {
       "path": "config.json",
       "source": "safetensors",
       "size_bytes": 726,
