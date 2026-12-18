@@ -49,6 +49,7 @@ if(RCC_BUILD_TESTS)
         data
         sampling
         tokenizer
+        qwen3_safetensors
         view_properties_generated
     )
 
