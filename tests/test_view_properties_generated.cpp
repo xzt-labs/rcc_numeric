@@ -107,8 +107,8 @@ int main() {
     using Tensor = rcc::Tensor<std::int32_t>;
     std::mt19937 rng(0x5A17C0DEu);
     std::uniform_int_distribution<int> rank_distribution(1, 4);
-    std::uniform_int_distribution<int> dimension_distribution(1, 4);
-    std::uniform_int_distribution<int> operation_distribution(0, 5);
+    std::uniform_int_distribution<int> dimension_distribution(0, 4);
+    std::uniform_int_distribution<int> operation_distribution(0, 9);
 
     constexpr std::size_t trials = 500;
     constexpr std::size_t transformations_per_trial = 40;
@@ -187,7 +187,7 @@ int main() {
                     static_cast<std::ptrdiff_t>(source),
                     static_cast<std::ptrdiff_t>(destination));
                 reference = permute_reference(reference, axes);
-            } else {
+            } else if (operation == 5) {
                 std::vector<std::size_t> singleton_axes;
                 for (std::size_t axis = 0; axis < reference.shape.size(); ++axis)
                     if (reference.shape[axis] == 1)
@@ -204,6 +204,30 @@ int main() {
                     tensor = tensor.expand_dims(static_cast<std::ptrdiff_t>(axis));
                     reference = expand_reference(reference, axis);
                 }
+            } else if ((operation == 6 || operation == 7) &&
+                       tensor.is_contiguous()) {
+                // Reshape and view preserve row-major logical values.
+                const auto count = tensor.size();
+                if (count == 0) {
+                    const std::vector<std::ptrdiff_t> target{0, 1};
+                    tensor = operation == 6 ? tensor.reshape(target)
+                                            : tensor.view(target);
+                    reference.shape = {0, 1};
+                } else {
+                    const std::vector<std::ptrdiff_t> target{
+                        1, static_cast<std::ptrdiff_t>(count)};
+                    tensor = operation == 6 ? tensor.reshape(target)
+                                            : tensor.view(target);
+                    reference.shape = {1, count};
+                }
+            } else if (operation == 8) {
+                // flatten always materializes independent row-major storage.
+                tensor = tensor.flatten();
+                reference.shape = {reference.values.size()};
+            } else if (operation == 9) {
+                // ravel preserves values for contiguous and strided inputs.
+                tensor = tensor.ravel();
+                reference.shape = {reference.values.size()};
             }
 
             verify(tensor, reference, trial, step);
@@ -224,5 +248,7 @@ int main() {
               << trials << " trials x " << transformations_per_trial
               << " transformations: OK\n";
     std::cout << "PERMUTE / SLICE / EXPAND_DIMS / SQUEEZE COMPOSITION: OK\n";
+    std::cout << "RESHAPE / VIEW / FLATTEN / RAVEL: OK\n";
+    std::cout << "ZERO AND SINGLETON DIMENSIONS: OK\n";
     std::cout << "EMPTY VIEWS AND CLONE OWNERSHIP: OK\n";
 }
