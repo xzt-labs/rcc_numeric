@@ -6,7 +6,7 @@ CXX="${CXX:-g++}"
 BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/rcc_numeric-tests.XXXXXX")"
 trap 'rm -rf "$BUILD_DIR"' EXIT HUP INT TERM
 
-for suite in tensor operations integer_overflow integer_reductions core_boundaries dtype_conversion dtype_promotion scalar_promotion shape_manipulation axis_manipulation linalg nn autograd optim losses checkpoint serialization training modules layers_training runtime data sampling tokenizer
+for suite in tensor operations integer_overflow integer_reductions core_boundaries dtype_conversion dtype_promotion scalar_promotion shape_manipulation axis_manipulation linalg nn autograd optim losses checkpoint serialization training modules layers_training runtime data sampling tokenizer qwen3_safetensors
 do
     source="$ROOT/tests/test_${suite}.cpp"
     binary="$BUILD_DIR/test_${suite}"
