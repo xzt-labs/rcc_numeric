@@ -73,7 +73,7 @@ int main() {
     assert(rejected);
 
     const auto parsed = VocabJsonParser(
-        R"({"ascii":0,"\\u00e9":1,"\\uD83D\\uDE00":2})"
+        R"({"ascii":0,"\u00e9":1,"\uD83D\uDE00":2})"
     ).parse();
     assert(parsed.at("ascii") == 0);
     assert(parsed.at("é") == 1);
