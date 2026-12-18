@@ -85,7 +85,10 @@ public:
         const auto end_position = input.tellg();
         if (end_position < std::streampos(8))
             throw std::runtime_error("Safetensors file is shorter than 8-byte prefix");
-        file_size_ = static_cast<std::uint64_t>(end_position);
+        const auto file_end = static_cast<std::streamoff>(end_position);
+        if (file_end < 8)
+            throw std::runtime_error("Invalid Safetensors file size");
+        file_size_ = static_cast<std::uint64_t>(file_end);
         input.seekg(0, std::ios::beg);
 
         unsigned char length_bytes[8]{};
