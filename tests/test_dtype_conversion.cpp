@@ -57,6 +57,9 @@ int main() {
 
     // The upper bound is exclusive for floating-to-integer conversion.
     const double int64_upper = std::ldexp(1.0, 63);
+    Tensor<double> int64_lower({1}, {-int64_upper});
+    assert(int64_lower.astype<std::int64_t>().at({0}) ==
+           std::numeric_limits<std::int64_t>::min());
     Tensor<double> beyond_i64({1}, {int64_upper});
     expect_exception<std::overflow_error>([&] {
         (void)beyond_i64.astype<std::int64_t>();
