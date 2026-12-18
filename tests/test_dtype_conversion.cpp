@@ -84,6 +84,22 @@ int main() {
     assert(int32_lower_valid.astype<std::int32_t>().at({0}) ==
            std::numeric_limits<std::int32_t>::min());
 
+    // Truncation toward zero can bring a fractional value just outside the
+    // mathematical integer interval back into the representable range.
+    Tensor<double> int32_fractional_below_min({1}, {
+        static_cast<double>(std::numeric_limits<std::int32_t>::min()) - 0.9});
+    assert(int32_fractional_below_min.astype<std::int32_t>().at({0}) ==
+           std::numeric_limits<std::int32_t>::min());
+    Tensor<double> int32_fractional_above_max({1}, {
+        static_cast<double>(std::numeric_limits<std::int32_t>::max()) + 0.9});
+    assert(int32_fractional_above_max.astype<std::int32_t>().at({0}) ==
+           std::numeric_limits<std::int32_t>::max());
+    Tensor<double> int32_below_truncation_range({1}, {
+        static_cast<double>(std::numeric_limits<std::int32_t>::min()) - 1.0});
+    expect_exception<std::overflow_error>([&] {
+        (void)int32_below_truncation_range.astype<std::int32_t>();
+    });
+
     Tensor<double> beyond_f32({1}, {static_cast<double>(
         std::numeric_limits<float>::max()) * 2.0});
     expect_exception<std::overflow_error>([&] {
