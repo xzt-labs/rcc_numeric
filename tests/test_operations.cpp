@@ -58,6 +58,12 @@ int main() {
     auto j = log(Tensor<float>({1}, {1}));
     assert(std::abs(j.at({0})) < 1e-6f);
 
+    // Strided unary kernel: transpose views avoid per-element unravel_index/at.
+    auto transposed_sqrt = sqrt(transposed);
+    assert(transposed_sqrt.shape() == transposed.shape());
+    assert(std::abs(transposed_sqrt.at({0, 1}) - 2.0f) < 1e-6f);
+    assert(std::abs(transposed_sqrt.at({2, 1}) - std::sqrt(6.0f)) < 1e-6f);
+
     // Broadcasting con dos dimensiones
     Tensor<float> x({2, 1}, {10, 20});
     Tensor<float> y({1, 3}, {1, 2, 3});
