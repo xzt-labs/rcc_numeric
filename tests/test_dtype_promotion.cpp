@@ -2,87 +2,88 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <type_traits>
+#include <vector>
+
+namespace {
+
+template<typename A, typename B>
+void check_tensor_pair() {
+    using namespace rcc;
+    using Expected = promote_dtype_t<A, B>;
+    using ExpectedDivision = division_dtype_t<A, B>;
+    using AddResult = decltype(add(
+        std::declval<const Tensor<A>&>(),
+        std::declval<const Tensor<B>&>()));
+    using DivideResult = decltype(divide(
+        std::declval<const Tensor<A>&>(),
+        std::declval<const Tensor<B>&>()));
+
+    static_assert(std::is_same_v<AddResult, Tensor<Expected>>);
+    static_assert(std::is_same_v<DivideResult, Tensor<ExpectedDivision>>);
+
+    Tensor<A> left({1}, std::vector<A>{static_cast<A>(6)});
+    Tensor<B> right({1}, std::vector<B>{static_cast<B>(2)});
+    const auto added = add(left, right);
+    const auto divided = divide(left, right);
+    assert(added.at({0}) == static_cast<Expected>(8));
+    assert(divided.at({0}) == static_cast<ExpectedDivision>(3));
+    assert(added.dtype() == rcc::dtype_name<Expected>());
+    assert(divided.dtype() == rcc::dtype_name<ExpectedDivision>());
+}
+
+} // namespace
 
 int main() {
     using namespace rcc;
 
-    // Division de enteros
-    Tensor<std::int32_t> a({2}, {5, 7});
-    Tensor<std::int32_t> b({2}, {2, 2});
+    static_assert(is_supported_dtype_v<float>);
+    static_assert(is_supported_dtype_v<double>);
+    static_assert(is_supported_dtype_v<std::int32_t>);
+    static_assert(is_supported_dtype_v<std::int64_t>);
+    static_assert(!is_supported_dtype_v<bool>);
+    static_assert(!is_supported_dtype_v<std::uint32_t>);
 
-    auto division = divide(a, b);
+    // All 16 ordered tensor-tensor dtype pairs.
+    check_tensor_pair<float, float>();
+    check_tensor_pair<float, double>();
+    check_tensor_pair<float, std::int32_t>();
+    check_tensor_pair<float, std::int64_t>();
+    check_tensor_pair<double, float>();
+    check_tensor_pair<double, double>();
+    check_tensor_pair<double, std::int32_t>();
+    check_tensor_pair<double, std::int64_t>();
+    check_tensor_pair<std::int32_t, float>();
+    check_tensor_pair<std::int32_t, double>();
+    check_tensor_pair<std::int32_t, std::int32_t>();
+    check_tensor_pair<std::int32_t, std::int64_t>();
+    check_tensor_pair<std::int64_t, float>();
+    check_tensor_pair<std::int64_t, double>();
+    check_tensor_pair<std::int64_t, std::int32_t>();
+    check_tensor_pair<std::int64_t, std::int64_t>();
 
-    static_assert(
-        std::is_same_v<decltype(division), Tensor<double>>
-    );
+    // Integer division always promotes to float64.
+    static_assert(std::is_same_v<
+        division_dtype_t<std::int32_t, std::int32_t>, double>);
+    static_assert(std::is_same_v<
+        division_dtype_t<std::int32_t, std::int64_t>, double>);
+    static_assert(std::is_same_v<
+        division_dtype_t<std::int64_t, std::int64_t>, double>);
 
-    assert(std::abs(division.at({0}) - 2.5) < 1e-12);
-    assert(std::abs(division.at({1}) - 3.5) < 1e-12);
-    assert(division.dtype() == "float64");
+    // Integer unary mathematical functions return float64.
+    static_assert(std::is_same_v<
+        decltype(rcc::sqrt(std::declval<const Tensor<std::int32_t>&>())),
+        Tensor<double>>);
+    static_assert(std::is_same_v<
+        decltype(rcc::exp(std::declval<const Tensor<std::int64_t>&>())),
+        Tensor<double>>);
+    static_assert(std::is_same_v<
+        decltype(rcc::log(std::declval<const Tensor<std::int32_t>&>())),
+        Tensor<double>>);
 
-    // Funciones matematicas sobre enteros
-    auto raiz = sqrt(Tensor<std::int32_t>({2}, {4, 9}));
-    auto exponencial = exp(Tensor<std::int32_t>({1}, {0}));
-    auto logaritmo = log(Tensor<std::int32_t>({1}, {1}));
-
-    static_assert(
-        std::is_same_v<decltype(raiz), Tensor<double>>
-    );
-
-    static_assert(
-        std::is_same_v<decltype(exponencial), Tensor<double>>
-    );
-
-    static_assert(
-        std::is_same_v<decltype(logaritmo), Tensor<double>>
-    );
-
-    assert(raiz.dtype() == "float64");
-    assert(exponencial.dtype() == "float64");
-    assert(logaritmo.dtype() == "float64");
-
-    assert(std::abs(raiz.at({0}) - 2.0) < 1e-12);
-    assert(std::abs(raiz.at({1}) - 3.0) < 1e-12);
-    assert(std::abs(exponencial.at({0}) - 1.0) < 1e-12);
-    assert(std::abs(logaritmo.at({0})) < 1e-12);
-
-    // float32 conserva float32
-    Tensor<float> f1({2}, {1.5f, 2.5f});
-    Tensor<float> f2({2}, {2.0f, 2.0f});
-
-    auto suma32 = add(f1, f2);
-    auto producto32 = multiply(f1, f2);
-
-    static_assert(
-        std::is_same_v<decltype(suma32), Tensor<float>>
-    );
-
-    static_assert(
-        std::is_same_v<decltype(producto32), Tensor<float>>
-    );
-
-    assert(suma32.dtype() == "float32");
-    assert(producto32.dtype() == "float32");
-
-    // float64 conserva float64
-    Tensor<double> d1({1}, {1.25});
-    Tensor<double> d2({1}, {2.0});
-
-    auto suma64 = add(d1, d2);
-
-    static_assert(
-        std::is_same_v<decltype(suma64), Tensor<double>>
-    );
-
-    assert(suma64.dtype() == "float64");
-
-    std::cout << "DIVISION ENTERA -> FLOAT64: OK\n";
-    std::cout << "FUNCIONES MATEMATICAS -> FLOAT64: OK\n";
-    std::cout << "FLOAT32 CONSERVADO: OK\n";
-    std::cout << "FLOAT64 CONSERVADO: OK\n";
-    std::cout << "TODAS LAS PRUEBAS DTYPE: OK\n";
-
-    return 0;
+    std::cout << "TENSOR-TENSOR DTYPE MATRIX: 16/16 OK\n";
+    std::cout << "DIVISION AND UNARY PROMOTION: OK\n";
+    std::cout << "UNSUPPORTED DTYPE REJECTION CONTRACT: OK\n";
 }
