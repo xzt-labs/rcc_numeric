@@ -71,6 +71,18 @@ python3 scripts/generate_qwen3_tokenizer_fixtures.py \\
 
 El resultado predeterminado se escribe en tests/fixtures/qwen3-0.6b-tokenizer-reference.json. Transformers y Tokenizers son dependencias del entorno de generación de fixtures, no del runtime RCC.
 
+El generador también produce tests/fixtures/qwen3-0.6b-tokenizer-reference.hpp, una representación C++ de los mismos datos (no un segundo oráculo). El harness nativo tests/test_qwen3_tokenizer_differential.cpp compara los IDs y el texto decodificado de cada caso, además de los 26 AddedToken, sus flags y el comportamiento de skip_special_tokens.
+
+Después de generar los fixtures, ejecutar desde la raíz del repositorio:
+
+```sh
+scripts/run_qwen3_tokenizer_differential.sh
+```
+
+El runner compila el harness C++17 contra ICU4C y carga vocab.json/merges.txt locales. Admite una ruta alternativa como primer argumento. Es una prueba local opt-in: los artefactos de modelo no se descargan ni se incluyen en CI. El harness no enlaza Python, Transformers ni Tokenizers.
+
+La generación del header y la incorporación del harness no equivalen a una prueba aprobada. La paridad permanece pendiente hasta que el usuario ejecute el runner con sus artefactos fijados y se revisen todos los resultados.
+
 ## 5. API C++ incorporada
 
 El header público es `rcc/tokenizer.hpp` y también se expone desde `rcc/rcc.hpp`. La carga del tokenizer fijado usa los dos archivos de vocabulario/merges y la tabla de 26 AddedToken correspondiente a la revisión:
@@ -103,7 +115,8 @@ La matriz de embedding tiene 151936 filas, pero el tokenizer tiene 151643 entrad
 - [x] La suite compila y ejecuta con GCC y Clang.
 - [x] GCC estricto, Clang estricto, ASan y UBSan aprobados.
 - [x] Instalación/consumo del paquete CMake y compatibilidad de versión aprobados.
-- [ ] La paridad diferencial contra fixtures oficiales sigue pendiente.
+- [x] El generador emite una representación C++ de los mismos fixtures y existe un harness nativo para comparar encode/decode y AddedToken.
+- [ ] La paridad diferencial contra fixtures oficiales sigue pendiente de ejecución local.
 
 **Evidencia CI:** commit `4b716e990a885ad4f50e3ab25c81a294bc14b5d4`, workflow `RCC C++ validation`: los tres jobs terminaron en éxito. El workflow `C++ CI` también aprobó Debug y Release con CTest.
 
