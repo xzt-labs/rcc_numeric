@@ -1,4 +1,5 @@
 #include "rcc/tensor.hpp"
+#include "rcc/detail/tensor_layout.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -18,6 +19,21 @@ int main() {
         )),
         const float&
     >);
+
+    // TensorLayout stores logical metadata without owning tensor storage.
+    rcc::detail::TensorLayout explicit_layout(
+        {2, 3}, {12, 4}, 5
+    );
+    assert(explicit_layout.shape() == std::vector<std::size_t>({2, 3}));
+    assert(explicit_layout.strides() ==
+           std::vector<std::ptrdiff_t>({12, 4}));
+    assert(explicit_layout.offset() == 5);
+
+    rcc::detail::TensorLayout contiguous_layout({2, 3}, sizeof(float));
+    assert(contiguous_layout.shape() == std::vector<std::size_t>({2, 3}));
+    assert(contiguous_layout.strides() ==
+           std::vector<std::ptrdiff_t>({12, 4}));
+    assert(contiguous_layout.offset() == 0);
 
     // 1. Creacion y dimensiones.
     Tensor<float> a(
