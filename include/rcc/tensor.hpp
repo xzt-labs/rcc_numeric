@@ -17,6 +17,11 @@
 
 namespace rcc {
 
+namespace detail {
+template<typename T>
+struct TensorAccess;
+} // namespace detail
+
 template<typename T>
 inline constexpr bool is_supported_dtype_v =
     std::is_same_v<T, float> ||
@@ -52,6 +57,8 @@ inline std::size_t checked_product(
 
 template<typename T>
 class Tensor {
+    friend struct detail::TensorAccess<T>;
+
     static_assert(is_supported_dtype_v<T>,
                   "Tensor admite unicamente float32, float64, int32 e int64");
 
