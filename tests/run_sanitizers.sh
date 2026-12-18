@@ -13,11 +13,12 @@ do
 
     printf '\n===== SANITIZERS: test_%s =====\n' "$suite"
     if [ "$suite" = tokenizer ]; then
-        ICU_FLAGS="$(pkg-config --cflags --libs icu-i18n)"
+        ICU_CFLAGS="$(pkg-config --cflags icu-i18n)"
+        ICU_LIBS="$(pkg-config --libs icu-i18n)"
         # shellcheck disable=SC2086
         "$CXX" -std=c++17 -Wall -Wextra -Wpedantic \
             -fsanitize=address,undefined -fno-omit-frame-pointer -g \
-            -I "$ROOT/include" $ICU_FLAGS "$source" -o "$binary"
+            -I "$ROOT/include" $ICU_CFLAGS "$source" -o "$binary" $ICU_LIBS
     else
         "$CXX" -std=c++17 -Wall -Wextra -Wpedantic \
             -fsanitize=address,undefined -fno-omit-frame-pointer -g \
