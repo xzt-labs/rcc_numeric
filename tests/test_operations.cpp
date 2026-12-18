@@ -98,6 +98,18 @@ int main() {
     auto c_order_result = fortran_result.contiguous();
     assert(c_order_result.is_contiguous());
     assert(c_order_result.at({17, 23}) == fortran_result.at({17, 23}));
+    assert(c_order_result.at({40, 36}) == fortran_result.at({40, 36}));
+    assert(c_order_result.at({0, 0}) == fortran_result.at({0, 0}));
+
+    // A Fortran-contiguous view with a non-zero storage offset must also
+    // materialize correctly without reconstructing an index per element.
+    auto fortran_offset_view = fortran_view.slice(0, 1, 40);
+    assert(fortran_offset_view.is_fortran_contiguous());
+    auto offset_c_result = fortran_offset_view.contiguous();
+    assert(offset_c_result.is_contiguous());
+    assert(offset_c_result.at({0, 7}) == fortran_offset_view.at({0, 7}));
+    assert(offset_c_result.at({38, 36}) == fortran_offset_view.at({38, 36}));
+
     bool fortran_data_ptr_rejected = false;
     try {
         (void)fortran_result.data_ptr();
