@@ -28,7 +28,7 @@ Determinar qué primitivas existentes en RCC pueden reutilizarse para el grafo Q
 1. **Dimensiones de proyección distintas.** En Qwen3-0.6B, `hidden_size=1024`, `num_attention_heads=16`, `num_key_value_heads=8` y `head_dim=128`. Por tanto, Q proyecta a 2048 elementos y K/V a 1024; la clase genérica `MultiHeadAttention` actual usa proyecciones simétricas de embedding a embedding y no representa este contrato.
 2. **GQA no está implementado en la atención actual.** La función calcula cada Q contra una dimensión batch/broadcast común de K/V; no asigna dos cabezas Q a cada cabeza KV.
 3. **q_norm/k_norm deben estar en el lugar correcto.** Qwen3 normaliza Q y K por cabeza después de proyectar/reordenar y antes de RoPE. No son las RMSNorm de entrada/post-attention del bloque.
-4. **RoPE necesita prueba de convención.** La implementación RCC actual rota pares de coordenadas adyacentes. Se debe contrastar con la convención exacta del checkpoint/referencia Qwen3 antes de reutilizarla.
+4. **RoPE presenta una diferencia de convención conocida.** La implementación RCC actual rota pares de coordenadas adyacentes. La implementación de referencia Transformers para Qwen3 aplica `rotate_half`: divide la última dimensión en dos mitades y rota entre ambas. Por tanto, `apply_rope` no se puede reutilizar directamente para Qwen3; hay que añadir una variante explícita split-half o generalizar la convención sin cambiar el comportamiento existente. La nueva ruta debe compararse con fixtures oficiales.
 5. **La atención causal de prefill y decode no puede inferirse solo de un booleano.** La alineación de posiciones en ventanas de cache y el offset de posición deben quedar explícitos y probarse.
 6. **Precisión y acumulación.** El loader convierte BF16 a F32; las operaciones actuales trabajan con float/double. Deben fijarse tolerancias y puntos de acumulación contra fixtures HF antes de afirmar paridad.
 
@@ -48,7 +48,7 @@ Los fixtures deben identificar revisión, versiones del oráculo, dtype, shape y
 
 ### A4.4.2 — Adaptar primitivas existentes
 
-1. Verificar/corregir la convención RoPE sin romper el contrato genérico existente; si las convenciones difieren, exponer variantes explícitas.
+1. Añadir RoPE split-half compatible con Qwen3, conservando la variante por pares adyacentes existente y probando ambas para evitar regresiones.
 2. Añadir una operación/contrato GQA explícito sobre las cabezas, con validación estricta de dimensiones.
 3. Reutilizar RMSNorm para q_norm/k_norm y añadir pruebas de integración de orden.
 4. Construir el bloque de atención Qwen3 con proyecciones Q/K/V independientes y dimensiones correctas.
