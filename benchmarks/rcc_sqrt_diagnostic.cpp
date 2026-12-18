@@ -77,6 +77,14 @@ void run(std::size_t rows, std::size_t columns) {
         return output[count / 2];
     });
 
+    const double simd_kernel = median_us([&] {
+        rcc::detail::contiguous_sqrt_kernel<T>(
+            count, input.data(), output.data()
+        );
+        keep_memory_writes(output.data());
+        return output[count / 2];
+    });
+
     const double rcc_total = median_us([&] {
         auto result = rcc::sqrt(transposed);
         keep_memory_writes(
@@ -86,9 +94,8 @@ void run(std::size_t rows, std::size_t columns) {
     });
 
     // Validate every element outside the timed region.
-    rcc::detail::contiguous_unary_kernel<T>(
-        count, input.data(), output.data(),
-        [](T value) { return std::sqrt(value); }
+    rcc::detail::contiguous_sqrt_kernel<T>(
+        count, input.data(), output.data()
     );
     const auto checked = rcc::sqrt(transposed);
     for (std::size_t i = 0; i < count; ++i) {
@@ -104,12 +111,13 @@ void run(std::size_t rows, std::size_t columns) {
               << ',' << rows << ',' << columns
               << ',' << std::fixed << std::setprecision(3)
               << allocation << ',' << direct_loop << ','
-              << shared_kernel << ',' << rcc_total << '\n';
+              << shared_kernel << ',' << simd_kernel << ','
+              << rcc_total << '\n';
 }
 
 int main() {
     std::cout << "dtype,rows,columns,allocation_us,direct_loop_us,"
-                 "shared_kernel_us,rcc_total_us\n";
+                 "shared_kernel_us,simd_kernel_us,rcc_total_us\n";
     for (const auto shape : {
             std::pair<std::size_t, std::size_t>{128, 128},
             {512, 512},
