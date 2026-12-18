@@ -70,6 +70,7 @@ public:
         : input_(input), max_depth_(max_depth) {}
 
     Value parse() {
+        validate_utf8();
         skip_space();
         auto result = parse_value(0);
         skip_space();
@@ -85,6 +86,40 @@ private:
     [[noreturn]] void fail(const char* message) const {
         throw std::invalid_argument(std::string("Invalid JSON at byte ") +
                                     std::to_string(position_) + ": " + message);
+    }
+    void validate_utf8() {
+        std::size_t i = 0;
+        while (i < input_.size()) {
+            const auto lead = static_cast<unsigned char>(input_[i]);
+            if (lead <= 0x7f) { ++i; continue; }
+            std::size_t count = 0;
+            std::uint32_t codepoint = 0;
+            std::uint32_t minimum = 0;
+            if (lead >= 0xc2 && lead <= 0xdf) {
+                count = 2; codepoint = lead & 0x1f; minimum = 0x80;
+            } else if (lead >= 0xe0 && lead <= 0xef) {
+                count = 3; codepoint = lead & 0x0f; minimum = 0x800;
+            } else if (lead >= 0xf0 && lead <= 0xf4) {
+                count = 4; codepoint = lead & 0x07; minimum = 0x10000;
+            } else {
+                position_ = i; fail("invalid UTF-8 leading byte");
+            }
+            if (input_.size() - i < count) {
+                position_ = i; fail("truncated UTF-8 sequence");
+            }
+            for (std::size_t j = 1; j < count; ++j) {
+                const auto next = static_cast<unsigned char>(input_[i + j]);
+                if ((next & 0xc0) != 0x80) {
+                    position_ = i + j; fail("invalid UTF-8 continuation byte");
+                }
+                codepoint = (codepoint << 6) | (next & 0x3f);
+            }
+            if (codepoint < minimum || codepoint > 0x10ffff ||
+                (codepoint >= 0xd800 && codepoint <= 0xdfff)) {
+                position_ = i; fail("non-scalar or non-canonical UTF-8 sequence");
+            }
+            i += count;
+        }
     }
     void skip_space() {
         while (position_ < input_.size() &&
