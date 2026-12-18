@@ -96,6 +96,7 @@ Por cada token de entrada, el modelo debe ejecutar el siguiente flujo lógico:
 2. Para cada una de las 28 capas:
    - RMSNorm de entrada.
    - Proyecciones Q, K y V.
+   - RMSNorm independiente de Q y K por cabeza (`q_norm` y `k_norm`) sobre dimensión 128.
    - RoPE sobre Q y K, con posición correcta.
    - GQA: 16 cabezas Q atendidas por 8 cabezas KV (2 cabezas Q por grupo KV).
    - Atención causal escalada.
@@ -108,6 +109,8 @@ Por cada token de entrada, el modelo debe ejecutar el siguiente flujo lógico:
 5. Logits.
 6. Sampling / selección de token.
 7. Actualización incremental de KV cache y condición de parada.
+
+Qwen3 aplica `q_norm` y `k_norm` después de proyectar y reordenar Q/K por cabeza, y antes de RoPE. Estas dos normalizaciones son específicas del modelo y no se sustituyen por las dos RMSNorm del bloque.
 
 La implementación debe derivarse de los pesos y de la configuración reales; no inferir dimensiones de matrices únicamente a partir de nombres supuestos.
 
@@ -165,7 +168,7 @@ No se añadirá una dependencia de runtime ni un parser JSON improvisado sin eva
 - Fallar cerrado ante archivos truncados, corruptos o incompatibles.
 
 ### A4.4 — Primitivas numéricas Qwen3
-- RMSNorm, RoPE, GQA, causal attention, SwiGLU y proyecciones.
+- RMSNorm del bloque y RMSNorm por cabeza de Q/K, RoPE, GQA, causal attention, SwiGLU y proyecciones.
 - Fixtures de entrada/salida y gradientes no requeridos para la ruta de inferencia.
 - Comparación por tolerancias explícitas, por dtype y por formato.
 
@@ -207,14 +210,14 @@ No usar una única comparación de texto generado como prueba suficiente. Primer
 - Modelos MoE, multimodales o arquitecturas híbridas.
 - Qwen3.5.
 - Compatibilidad universal con todos los modelos Hugging Face.
-- Todas las variantes GGUF/cuanti­zaciones.
+- Todas las variantes GGUF y cuantizaciones.
 - Compatibilidad Llama 3.1 (será una segunda arquitectura de contraste).
 
 ## 10. Riesgos y decisiones pendientes de evidencia
 
 - Discrepancia entre contexto anunciado y `max_position_embeddings`.
 - Diferencias numéricas BF16, Q8_0 y float32.
-- Convenciones exactas de RoPE, layout de Q/K/V y mapeo de nombres de pesos.
+- Convenciones exactas de RoPE, RMSNorm Q/K, layout de Q/K/V y mapeo de nombres de pesos.
 - Tokenizer JSON y plantilla Jinja: requieren equivalencia real, no aproximación textual.
 - Memoria y rendimiento de una implementación CPU en el hardware objetivo.
 - La existencia de primitivas RCC no demuestra que estén conectadas con el orden correcto ni que sus formas coincidan con los pesos.
