@@ -12,8 +12,15 @@ do
     binary="$BUILD_DIR/test_${suite}"
 
     printf '\n===== COMPILANDO test_%s =====\n' "$suite"
-    "$CXX" -std=c++17 -Wall -Wextra -Wpedantic \
-        -I "$ROOT/include" "$source" -o "$binary"
+    if [ "$suite" = tokenizer ]; then
+        ICU_FLAGS="$(pkg-config --cflags --libs icu-i18n)"
+        # shellcheck disable=SC2086
+        "$CXX" -std=c++17 -Wall -Wextra -Wpedantic \
+            -I "$ROOT/include" $ICU_FLAGS "$source" -o "$binary"
+    else
+        "$CXX" -std=c++17 -Wall -Wextra -Wpedantic \
+            -I "$ROOT/include" "$source" -o "$binary"
+    fi
 
     printf '===== EJECUTANDO test_%s =====\n' "$suite"
     "$binary"
