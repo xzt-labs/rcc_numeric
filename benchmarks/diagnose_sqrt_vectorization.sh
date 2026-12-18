@@ -22,24 +22,15 @@ echo "Flags: ${COMMON_FLAGS[*]}"
 echo
 echo "Compiling with GCC vectorization diagnostics..."
 "$CXX" "${COMMON_FLAGS[@]}" \
-    -fopt-info-vec-optimized="$TMP_DIR/vectorized.txt" \
-    -fopt-info-vec-missed="$TMP_DIR/missed.txt" \
+    -fopt-info-vec-all="$TMP_DIR/vectorization.txt" \
     "$SOURCE" -o "$BINARY"
 
 echo
-echo "===== VECTORIZED LOOPS ====="
-if [[ -s "$TMP_DIR/vectorized.txt" ]]; then
-    cat "$TMP_DIR/vectorized.txt"
+echo "===== GCC VECTORIZATION REPORT (LOOPS + BASIC BLOCKS) ====="
+if [[ -s "$TMP_DIR/vectorization.txt" ]]; then
+    cat "$TMP_DIR/vectorization.txt"
 else
-    echo "No vectorized loops reported."
-fi
-
-echo
-echo "===== MISSED VECTORIZATION ====="
-if [[ -s "$TMP_DIR/missed.txt" ]]; then
-    cat "$TMP_DIR/missed.txt"
-else
-    echo "No missed-vectorization diagnostics reported."
+    echo "GCC produced no vectorization diagnostics."
 fi
 
 echo
