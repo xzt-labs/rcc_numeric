@@ -150,6 +150,7 @@ int main(int argc, char** argv) {
       "num_hidden_layers":2,
       "num_attention_heads":4,
       "num_key_value_heads":2,
+      "head_dim":4,
       "max_position_embeddings":128,
       "rms_norm_eps":0.000001,
       "rope_theta":1000000,
@@ -170,16 +171,16 @@ int main(int argc, char** argv) {
         out << config_json;
     }
     const auto config = model::Qwen3Config::from_file(config_path);
-    assert(config.head_dim == 2);
+    assert(config.head_dim == 4);
     const auto specs = model::qwen3_tensor_specs(config);
     assert(specs.size() == 25);
     bool found_q = false, found_k = false, found_gate = false;
     for (const auto& spec : specs) {
         if (spec.name == "model.layers.0.self_attn.q_proj.weight") {
-            found_q = spec.shape == std::vector<std::size_t>({8, 8});
+            found_q = spec.shape == std::vector<std::size_t>({16, 8});
         }
         if (spec.name == "model.layers.0.self_attn.k_proj.weight") {
-            found_k = spec.shape == std::vector<std::size_t>({4, 8});
+            found_k = spec.shape == std::vector<std::size_t>({8, 8});
         }
         if (spec.name == "model.layers.1.mlp.gate_proj.weight") {
             found_gate = spec.shape == std::vector<std::size_t>({12, 8});
