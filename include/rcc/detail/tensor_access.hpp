@@ -25,13 +25,17 @@ struct TensorAccess {
         return tensor.storage_->data();
     }
 
+    static T* storage_data(Tensor<T>& tensor) noexcept {
+        return tensor.storage_->data();
+    }
+
     static std::size_t storage_size(const Tensor<T>& tensor) noexcept {
         return tensor.storage_->size();
     }
 
     // Internal factory for independently owned Fortran-contiguous results.
-    // The public Tensor API remains unchanged; callers still use strides or
-    // contiguous() when a C-contiguous buffer is required.
+    // The factory stays internal; callers use strides or contiguous() when a
+    // C-contiguous buffer is required.
     static Tensor<T> make_fortran_contiguous(
         std::vector<std::size_t> shape
     ) {
