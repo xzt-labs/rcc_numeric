@@ -199,26 +199,26 @@ def build_fixture(tokenizer: Any, versions: dict[str, str]) -> dict[str, Any]:
 
 
 def cxx_string(value: str) -> str:
-    """Encode UTF-8 text as a safe C++ string literal."""
+    """Encode Unicode text as a safe UTF-8 C++ string literal."""
     pieces = ['"']
-    for byte in value.encode("utf-8"):
-        if byte == 0x22:
+    for char in value:
+        codepoint = ord(char)
+        if char == '"':
             pieces.append(r'\"')
-        elif byte == 0x5C:
+        elif char == "\\":
             pieces.append(r'\\')
-        elif byte == 0x0A:
+        elif char == "\n":
             pieces.append(r'\n')
-        elif byte == 0x0D:
+        elif char == "\r":
             pieces.append(r'\r')
-        elif byte == 0x09:
+        elif char == "\t":
             pieces.append(r'\t')
-        elif byte < 0x20 or byte == 0x7F:
-            pieces.append(f"\\{byte:03o}")
+        elif codepoint < 0x20 or codepoint == 0x7F:
+            pieces.append(f"\\{codepoint:03o}")
         else:
-            pieces.append(chr(byte))
+            pieces.append(char)
     pieces.append('"')
     return "".join(pieces)
-
 
 def write_cpp_fixture(fixture: dict[str, Any], output: Path) -> None:
     """Emit the same oracle cases as a C++ header for the native differential test."""
