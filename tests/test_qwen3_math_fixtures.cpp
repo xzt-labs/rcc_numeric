@@ -41,7 +41,25 @@ int main(int argc, char** argv) {
     }
     const auto& rope_cases = fixtures.at("rope_split_half").as_array();
     assert(rope_cases.size() >= 3);
-    std::cout << "RoPE split-half fixtures loaded: " << rope_cases.size()
-              << " (C++ kernel comparison deferred to A4.4.2)\n";
+    const auto rope_atol = fixtures.at("tolerances").at("rope_atol").as_number();
+    const auto rope_rtol = fixtures.at("tolerances").at("rope_rtol").as_number();
+    for (const auto& test : rope_cases) {
+        const auto& xs = test.at("input").as_array();
+        const auto& expected_rope = test.at("expected").as_array();
+        std::vector<double> rope_values;
+        for (const auto& value : xs) rope_values.push_back(value.as_number());
+        const auto actual_rope = apply_rope_split_half(
+            Tensor<double>({1, 1, rope_values.size()}, rope_values),
+            {static_cast<std::size_t>(test.at("position").as_number())},
+            test.at("theta").as_number()
+        );
+        for (std::size_t i = 0; i < expected_rope.size(); ++i) {
+            const double want = expected_rope[i].as_number();
+            const double got = actual_rope.at({0, 0, i});
+            assert(std::abs(got - want) <= rope_atol + rope_rtol * std::abs(want));
+        }
+        std::cout << "OK RCC RoPE split-half fixture: "
+                  << test.at("name").as_string() << '\n';
+    }
     std::cout << "QWEN3 MATH FIXTURE TESTS: OK\n";
 }

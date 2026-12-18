@@ -28,7 +28,7 @@ Determinar qué primitivas existentes en RCC pueden reutilizarse para el grafo Q
 Se añadieron:
 - `tests/fixtures/qwen3_math_reference.json`: un caso RMSNorm y tres casos RoPE split-half (posición cero, uno y una posición no contigua).
 - `scripts/verify_qwen3_math_fixtures.py`: verificación reproducible con ecuaciones escalares Python independientes.
-- `tests/test_qwen3_math_fixtures.cpp`: compara la primitiva RCC RMSNorm con el fixture; carga los casos RoPE, cuya comparación con C++ queda para A4.4.2.
+- `tests/test_qwen3_math_fixtures.cpp`: compara la primitiva RCC RMSNorm con el fixture; carga los casos RoPE, y ejecuta la nueva primitiva C++ `apply_rope_split_half`.
 
 **Límite de procedencia:** los valores se calculan con ecuaciones escalares Python en binary64. El archivo identifica la revisión Qwen3 fijada como objetivo, pero declara expresamente que todavía no son exportaciones de Hugging Face Transformers. No se presentan como oráculo HF ni como prueba de paridad. Antes de cerrar A4.4.1 completa, falta generar/contrastar fixtures con la implementación HF fijada y registrar su versión exacta.
 

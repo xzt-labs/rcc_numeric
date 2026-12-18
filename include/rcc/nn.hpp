@@ -279,6 +279,59 @@ Tensor<T> apply_rope(
     return output;
 }
 
+
+// Qwen3 rotate_half convention: split the feature dimension into two halves.
+// This remains separate from apply_rope(), which rotates adjacent pairs.
+template<typename T>
+Tensor<T> apply_rope_split_half(
+    const Tensor<T>& input,
+    const std::vector<std::size_t>& positions,
+    T theta = static_cast<T>(1000000)
+) {
+    static_assert(std::is_floating_point_v<T>,
+                  "RoPE requiere float o double");
+    if (input.dimensions() < 2)
+        throw std::invalid_argument("RoPE requiere rank >= 2");
+    if (!(theta > T{1}) || !std::isfinite(theta))
+        throw std::invalid_argument("theta debe ser finito y mayor que uno");
+    const auto sequence_length = input.shape()[input.dimensions() - 2];
+    const auto head_dimension = input.shape().back();
+    if (head_dimension == 0 || head_dimension % 2 != 0)
+        throw std::invalid_argument("RoPE requiere head dimension par y positiva");
+    if (positions.size() != sequence_length)
+        throw std::invalid_argument("Cantidad de posiciones RoPE incompatible");
+
+    Tensor<T> output(input.shape());
+    const auto half = head_dimension / 2;
+    const std::vector<std::size_t> outer_shape(
+        input.shape().begin(), input.shape().end() - 2
+    );
+    const auto batches = checked_product(outer_shape);
+    for (std::size_t batch = 0; batch < batches; ++batch) {
+        const auto batch_index = unravel_index(batch, outer_shape);
+        for (std::size_t sequence = 0; sequence < sequence_length; ++sequence) {
+            for (std::size_t index = 0; index < half; ++index) {
+                const T exponent = static_cast<T>(index) / static_cast<T>(half);
+                const T frequency = T{1} / std::pow(theta, exponent);
+                const T angle = static_cast<T>(positions[sequence]) * frequency;
+                const T cosine = std::cos(angle);
+                const T sine = std::sin(angle);
+                auto first_index = batch_index;
+                first_index.push_back(sequence);
+                first_index.push_back(index);
+                auto second_index = batch_index;
+                second_index.push_back(sequence);
+                second_index.push_back(index + half);
+                const T first = input.at(first_index);
+                const T second = input.at(second_index);
+                output.at(first_index) = first * cosine - second * sine;
+                output.at(second_index) = second * cosine + first * sine;
+            }
+        }
+    }
+    return output;
+}
+
 template<typename T>
 Tensor<T> layer_norm(
     const Tensor<T>& input,
