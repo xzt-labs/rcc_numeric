@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     assert(bf_slice.size() == 1 && bf_slice[0] == -2.0f);
     assert(file.read_f32_slice("bf", 2, 0).empty());
 
-    rejected = false;
+    bool rejected = false;
     try { (void)file.read_f32_slice("bf", 2, 1); }
     catch (const std::out_of_range&) { rejected = true; }
     assert(rejected);
@@ -78,7 +78,7 @@ int main(int argc, char** argv) {
     catch (const std::length_error&) { rejected = true; }
     assert(rejected);
 
-    bool rejected = false;
+    rejected = false;
     try { (void)file.read_f32("bf", 1); }
     catch (const std::length_error&) { rejected = true; }
     assert(rejected);
