@@ -12,8 +12,10 @@ do
     source="$BUILD_DIR/header_check.cpp"
     printf '#include "rcc/%s"\nint main() { return 0; }\n' "$header" > "$source"
     printf '===== HEADER: %s =====\n' "$header"
+    ICU_CFLAGS="$(pkg-config --cflags icu-i18n)"
+    # shellcheck disable=SC2086
     "$CXX" -std=c++17 -Wall -Wextra -Wpedantic \
-        -I "$ROOT/include" -fsyntax-only "$source"
+        -I "$ROOT/include" $ICU_CFLAGS -fsyntax-only "$source"
 done
 
 printf '\nTODOS LOS HEADERS AUTOCONTENIDOS: OK\n'
