@@ -131,6 +131,7 @@ int main(int argc, char** argv) {
       "model_type":"qwen3",
       "architectures":["Qwen3ForCausalLM"],
       "torch_dtype":"bfloat16",
+      "hidden_act":"silu",
       "vocab_size":16,
       "hidden_size":8,
       "intermediate_size":12,
@@ -233,6 +234,22 @@ int main(int argc, char** argv) {
         invalid_gqa.num_key_value_heads = 3;
         invalid_gqa.validate();
     } catch (const std::invalid_argument&) { rejected = true; }
+    assert(rejected);
+
+    rejected = false;
+    try {
+        auto invalid_activation = config;
+        invalid_activation.hidden_act = "gelu";
+        invalid_activation.validate();
+    } catch (const std::invalid_argument&) { rejected = true; }
+    assert(rejected);
+
+    rejected = false;
+    try {
+        auto oversized = config;
+        oversized.num_hidden_layers = 1000000000;
+        oversized.validate();
+    } catch (const std::length_error&) { rejected = true; }
     assert(rejected);
 
     std::remove(valid_path.c_str());
