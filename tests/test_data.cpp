@@ -52,12 +52,25 @@ int main() {
     }
     assert(rejected);
 
-    // Shuffled order is reproducible and index-based batches preserve pairs.
+    // A fixed seed must reproduce the same permutation. Different seeds are
+    // allowed to collide on small datasets, so uniqueness is not a contract.
     const auto order_a = dataset.shuffled_indices(12345);
     const auto order_b = dataset.shuffled_indices(12345);
     assert(order_a == order_b);
+
+    const auto validate_permutation = [&](const std::vector<std::size_t>& order) {
+        assert(order.size() == dataset.size());
+        std::vector<bool> seen(dataset.size(), false);
+        for (const auto index : order) {
+            assert(index < dataset.size());
+            assert(!seen[index]);
+            seen[index] = true;
+        }
+    };
+    validate_permutation(order_a);
+
     const auto order_c = dataset.shuffled_indices(54321);
-    assert(order_a != order_c);
+    validate_permutation(order_c);
 
     auto shuffled_first = dataset.shuffled_batch_at(0, 2, order_a);
     assert(shuffled_first.first.shape() == std::vector<std::size_t>({2, 2}));
@@ -74,5 +87,6 @@ int main() {
     std::cout << "DATASET Y BATCHES: OK\n";
     std::cout << "ULTIMO BATCH PARCIAL: OK\n";
     std::cout << "VALIDACION DE DIMENSIONES: OK\n";
+    std::cout << "PERMUTACIONES Y REPRODUCIBILIDAD: OK\n";
     std::cout << "TODAS LAS PRUEBAS DATA: OK\n";
 }
