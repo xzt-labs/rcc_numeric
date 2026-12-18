@@ -1,0 +1,88 @@
+# RCC-PY2CPP-001 — A4.2: contrato y oráculo del tokenizer Qwen3-0.6B
+
+**Estado:** fase de caracterización iniciada; implementación C++ y paridad diferencial pendientes.  
+**Modelo:** Qwen/Qwen3-0.6B  
+**Revisión del modelo/tokenizer:** c1899de289a04d12100db370d81485cdf75e47ca  
+**Runtime objetivo:** C++17, sin dependencia de Python.
+
+## 1. Inspección de RCC
+
+En la rama inspeccionada no hay header, módulo ni suite de pruebas de tokenizer. El proyecto sí tiene Tensor, operaciones, módulos y sampling, pero ninguno sustituye la conversión UTF-8 ↔ token IDs. No se reutiliza un tokenizer inexistente ni se acopla esta funcionalidad a Tensor.
+
+El tokenizer será un subsistema independiente de la inferencia. El chat template también será independiente: en A4.2 se valida tokenización de texto y tokens especiales, no la construcción completa de conversaciones.
+
+## 2. Contrato de referencia que debe reproducirse
+
+La implementación de referencia Qwen2Tokenizer declara:
+
+- Normalización Unicode **NFC**.
+- Pretokenización con el patrón Unicode específico de Qwen2:
+  (?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+
+- BPE sobre representación byte-level reversible.
+- Decodificación byte-level y conversión final a UTF-8 con política de errores de reemplazo.
+- Los tokens especiales se reconocen como unidades indivisibles; no se deben descomponer mediante BPE.
+- No insertar BOS implícitamente: add_bos_token=false en la configuración fijada.
+- No añadir espacios al inicio de forma implícita: el valor por defecto de Qwen2Tokenizer es add_prefix_space=false.
+
+**Importante:** el patrón anterior procede de la implementación de referencia Qwen2Tokenizer. Antes de cerrar la paridad se contrastará también la configuración serializada exacta del tokenizer.json fijado. Si el pipeline serializado difiere, prevalece el artefacto fijado y se documentará la diferencia.
+
+## 3. Arquitectura C++ propuesta
+
+Mantener responsabilidades separadas:
+
+1. **UTF-8 y normalización:** validar secuencias UTF-8 y aplicar NFC con comportamiento definido. No usar una normalización ASCII ni eliminar acentos.
+2. **Reconocimiento de tokens especiales:** coincidencia exacta, prioridad y límites según los metadatos del tokenizer.
+3. **Pretokenización Unicode:** reproducir las clases Unicode y el orden/semántica de las alternativas del patrón Qwen2.
+4. **Byte-level mapping:** transformación reversible de cada byte a su símbolo Unicode de trabajo, sin pérdida de bytes.
+5. **BPE:** aplicar merges por rango/orden oficial, no por frecuencia recalculada ni por orden alfabético.
+6. **Decodificación:** convertir IDs a símbolos, revertir byte-level mapping y reconstruir UTF-8 con política de reemplazo documentada.
+
+El cargador de vocabulario/merges y la representación del tokenizer no deben depender de Tensor. No se incorpora una dependencia externa hasta comparar su licencia, portabilidad, soporte Unicode y correspondencia con el patrón exacto. En particular, std::regex no se considerará equivalente por defecto a una regex con propiedades Unicode y lookahead.
+
+## 4. Casos de referencia
+
+El oráculo Python se ejecutará únicamente durante la generación de fixtures. El runtime C++ no dependerá de Transformers ni de Python.
+
+Matriz mínima:
+
+| Grupo | Entradas representativas | Qué detecta |
+|---|---|---|
+| ASCII | Hello, Hello world, puntuación | BPE base |
+| Espacios | prefijo, espacios repetidos, tabuladores, espacios finales | asociación de espacios y reglas whitespace |
+| Español | ¿Qué tal?, acción, pingüino, ñandú | letras acentuadas y Unicode |
+| Unicode | NFC y NFD de la misma palabra, CJK, cirílico | normalización y categorías |
+| Números | dígitos cortos/largos y mezclas alfanuméricas | segmentación numérica |
+| Saltos | LF, CRLF, líneas vacías y finales | alternativas de newline |
+| Símbolos | emoji, ZWJ, combinaciones y puntuación | bytes y secuencias multibyte |
+| Tokens especiales | <|im_start|>, <|im_end|>, <|endoftext|>, <think> | IDs indivisibles |
+| Cadenas parecidas | texto parcial como <|im_start o token con caracteres adicionales | no reconocer falsos tokens |
+| Entradas límite | cadena vacía, un byte, UTF-8 inválido si la API lo admite | errores y límites |
+
+Los fixtures registrarán el texto de entrada, IDs exactos, texto decodificado, IDs especiales identificados y metadatos de la versión del oráculo. La comparación primaria de encode será igualdad exacta de IDs; la de decode tendrá en cuenta la política de reemplazo del tokenizer.
+
+## 5. Criterios de aceptación
+
+- [ ] El manifiesto de A4.1 identifica los archivos exactos usados para crear el oráculo.
+- [ ] El generador registra versiones de Python, Transformers y tokenizers.
+- [ ] El fixture cubre todos los grupos de la matriz.
+- [ ] El C++ reproduce exactamente los IDs del fixture.
+- [ ] El C++ reproduce el decode de referencia, incluidos espacios y caracteres Unicode.
+- [ ] Se prueban tokens especiales y falsos positivos.
+- [ ] Se prueban errores UTF-8 y entradas vacías con un contrato explícito.
+- [ ] El header público compila de forma autocontenida y la suite queda registrada en CMake y tests/run_all.sh.
+
+No se declarará compatibilidad por haber implementado BPE o por pasar únicamente ejemplos ASCII. La fase no se cierra hasta comparar contra fixtures generados desde la revisión fijada.
+
+## 6. Dependencias y decisiones aún abiertas
+
+La implementación exacta del pretokenizador requiere Unicode properties y lookahead. Se evaluará una solución portable y con licencia compatible antes de elegir entre dependencia de sistema, componente vendorizado o implementación propia. No se degradará silenciosamente el patrón a regex ASCII.
+
+La normalización NFC también requiere una decisión explícita de biblioteca/tablas Unicode. Se documentará la versión Unicode para hacer reproducibles los fixtures.
+
+## 7. Fuentes técnicas
+
+- Qwen2Tokenizer en Transformers: https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen2/tokenization_qwen2.py
+- Formato serializado del pipeline Tokenizers: https://huggingface.co/docs/tokenizers/main/en/guides/tokenizer-json
+- Artefactos y revisión fijados: docs/rcc-qwen3-0.6b-manifest-a4-1-2026-12-18.md
+
+**Regla:** Python es el oráculo de desarrollo; C++ es el runtime. No se incorpora Python como dependencia de inferencia.
