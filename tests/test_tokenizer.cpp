@@ -24,7 +24,7 @@ int main() {
         {"<tool_call>", {260, false, false, false, false, false}}
     };
     Qwen3Tokenizer tokenizer(
-        std::move(vocab), {{"h", "i"}}, std::move(added)
+        std::move(vocab), {{"h", "i"}, {"1", "2"}}, std::move(added)
     );
 
     const auto merged = tokenizer.encode("hi");
