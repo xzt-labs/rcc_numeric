@@ -136,7 +136,7 @@ void run_width(std::size_t m, std::size_t k, std::size_t n,
               << ",\"speedup\":" << production_median / candidate_median
               << ",\"production_checksum\":" << production_checksum
               << ",\"microkernel_checksum\":" << candidate_checksum
-              << ",\"max_abs_error\":" << max_abs_error << "}\n";
+              << ",\"max_abs_error\":" << max_abs_error << "}\n" << std::flush;
 }
 
 template <typename T>
