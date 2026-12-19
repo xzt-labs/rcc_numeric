@@ -359,13 +359,14 @@ auto stddev(const Tensor<T>& input) {
     using Out = reduction_dtype_t<T>;
     if (input.size() == 0)
         throw std::domain_error("stddev de un tensor vacio no definida");
-    std::vector<Out> values;
-    values.reserve(input.size());
-    detail::for_each_logical_value(input, [&](T value) {
-        values.push_back(static_cast<Out>(value));
-    });
+    auto visit_values = [&](auto&& visit) {
+        detail::for_each_logical_value(input, [&](T value) {
+            visit(static_cast<Out>(value));
+        });
+    };
     Tensor<Out> result({});
-    result.at({}) = stable_variance_stddev(values).second;
+    result.at({}) =
+        stable_variance_stddev_from_visits(input.size(), visit_values).second;
     return result;
 }
 
@@ -384,20 +385,22 @@ auto stddev(const Tensor<T>& input, std::ptrdiff_t axis) {
         output_shape.begin() + static_cast<std::ptrdiff_t>(selected)
     );
     Tensor<Out> result(output_shape);
-    std::vector<Out> values;
-    values.reserve(reduction_size);
     Out* output_data = result.data_ptr();
     detail::for_each_reduction_slice(
         input, selected, reduction_size,
         [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
             const T* storage) {
-            values.clear();
-            for (std::size_t k = 0; k < reduction_size; ++k) {
-                const auto offset = base +
-                    static_cast<std::size_t>(stride) * k;
-                values.push_back(static_cast<Out>(storage[offset]));
-            }
-            output_data[flat] = stable_variance_stddev(values).second;
+            auto visit_values = [&](auto&& visit) {
+                for (std::size_t k = 0; k < reduction_size; ++k) {
+                    const auto offset = base +
+                        static_cast<std::size_t>(stride) * k;
+                    visit(static_cast<Out>(storage[offset]));
+                }
+            };
+            output_data[flat] =
+                stable_variance_stddev_from_visits(
+                    reduction_size, visit_values
+                ).second;
         }
     );
     return result;
