@@ -1,0 +1,75 @@
+# Simulated matmul strategy selector
+
+This is an isolated research prototype. It does not alter the production
+matmul path.
+
+## Hypothesis
+
+For a transposed RHS view whose logical address is
+`B(p,j) = storage[j*K + p]`, the current row-at-a-time kernel reloads the
+same RHS values for each output row. A row-blocked candidate computes a small
+fixed number of output rows together, loading each RHS scalar once per row
+tile and reusing it across those rows.
+
+The prototype compares:
+- production `rcc::matmul`;
+- a direct transposed-RHS reference;
+- row tiles of 2, 4, and 8 output rows;
+- a selector-driven choice among those candidates.
+
+Each candidate writes the same output shape, uses uninitialized output storage
+only because every output is overwritten, allocates no packing buffer, starts
+no threads, and preserves ascending reduction-index accumulation per output.
+
+## First model (simulation only)
+
+`matmul_strategy_model.hpp` estimates source-level scalar load work. It
+compares the unchanged A-load/arithmetic work, RHS loads reduced by the row
+tile, and a simple register-pressure penalty. It is a screening model, not a
+cycle-accurate model and not a claim about DRAM traffic. Its coefficients are
+not hardware-calibrated yet.
+
+The selector is pure, `noexcept`, stateless, and fixed-size:
+- no heap allocation;
+- no I/O, timer, hardware query, calibration, or background task;
+- no dynamic candidate container;
+- no call from inside a multiply-accumulate loop.
+
+The model is deliberately kept in `benchmarks/`; it is not wired into the
+production API. This prevents an unvalidated heuristic from slowing existing
+matmul calls.
+
+## Measurement and overhead audit
+
+Build with `RCC_BUILD_BENCHMARKS=ON`, then run:
+
+```sh
+./build-bench/benchmark_matmul_strategy_selector
+```
+
+The benchmark reports selector nanoseconds per call separately from
+end-to-end operation timings. End-to-end timings include output allocation for
+both production and candidates. Candidate kernels use only a fixed-size
+stack accumulator array; no auxiliary heap buffer or matrix packing is used.
+
+A model win is not sufficient for promotion. The selected candidate must:
+1. beat production repeatedly on the target CPU;
+2. retain exact or explicitly accepted numerical agreement;
+3. win across relevant sizes and both float32/float64, or be guarded by a
+   reliable shape/dtype condition;
+4. show that selection overhead is negligible relative to the operation;
+5. introduce no allocation, thread, memory-copy, or hidden preprocessing cost.
+
+## Known limitations
+
+- The load model ignores cache residency, prefetching, instruction scheduling,
+  vectorization, register spills, and frequency variation.
+- The benchmark currently targets 2D transposed RHS views, not batched,
+  broadcast, integer, or arbitrary-stride inputs.
+- The quick candidate set is not proof of a global optimum.
+- The current selector is intentionally conservative only on equal model
+  scores; it may still choose a candidate that loses on a real CPU. The
+  benchmark results must be used to refine or reject the model.
+
+The production kernel must remain unchanged until the target-hardware evidence
+supports integration.
