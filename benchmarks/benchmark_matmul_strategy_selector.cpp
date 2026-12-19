@@ -159,11 +159,6 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
 
     std::vector<double> production_times, direct_times;
     std::vector<double> r2_times, r4_times, r8_times, selected_times;
-    auto collect = [&](auto&& fn, std::vector<double>& values) {
-        for (int round = 0; round < rounds; ++round)
-            for (int rep = 0; rep < repetitions; ++rep)
-                values.push_back(time_once(fn));
-    };
     for (int round = 0; round < rounds; ++round) {
         for (int rep = 0; rep < repetitions; ++rep) {
             switch ((round + rep) % 6) {
