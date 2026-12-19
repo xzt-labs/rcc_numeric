@@ -1,8 +1,11 @@
 #pragma once
 
 #include "operations.hpp"
+#include "detail/iteration_plan.hpp"
+#include "detail/tensor_access.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
