@@ -119,6 +119,11 @@ rcc::Tensor<T> microkernel_2x2_dot(const rcc::Tensor<T>& a,
     constexpr std::size_t W = std::is_same_v<T,float> ? 8 : 4;
     const auto m=a.shape()[0], k=a.shape()[1], n=bt.shape()[1];
     auto out=rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m,n});
+    if (m == 0 || n == 0) return out;
+    if (k == 0) {
+        std::fill_n(out.data_ptr(), out.size(), T{});
+        return out;
+    }
     const T* ap=a.data_ptr();
     const auto& l=rcc::detail::TensorAccess<T>::layout(bt);
     const T* bp=rcc::detail::TensorAccess<T>::storage_data(bt)
@@ -272,7 +277,8 @@ int run(std::size_t m,std::size_t k,std::size_t n,const std::string& path,int mo
     const double us=std::chrono::duration<double,std::micro>(t1-t0).count();
     std::ofstream f(path,std::ios::binary|std::ios::trunc);
     if(!f) throw std::runtime_error("cannot open output");
-    f.write(reinterpret_cast<const char*>(out.data_ptr()),static_cast<std::streamsize>(out.size()*sizeof(T)));
+    if (out.size() != 0)
+        f.write(reinterpret_cast<const char*>(out.data_ptr()),static_cast<std::streamsize>(out.size()*sizeof(T)));
     if(!f) throw std::runtime_error("cannot write output");
     std::cout<<std::setprecision(12)<<"{\"kernel\":\""
       <<(mode==2 ? "register_dot_2x2" : (mode==1 ? "register_gather_2x" : "microkernel_2x"))
