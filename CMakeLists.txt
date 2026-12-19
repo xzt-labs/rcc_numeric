@@ -106,6 +106,10 @@ if(RCC_BUILD_BENCHMARKS)
     add_executable(benchmark_matmul_direct_output_tiling benchmarks/benchmark_matmul_direct_output_tiling.cpp)
     target_link_libraries(benchmark_matmul_direct_output_tiling PRIVATE rcc::numeric)
     target_compile_options(benchmark_matmul_direct_output_tiling PRIVATE -O3 -Wall -Wextra -Wpedantic)
+
+    add_executable(benchmark_matmul_strategy_selector benchmarks/benchmark_matmul_strategy_selector.cpp)
+    target_link_libraries(benchmark_matmul_strategy_selector PRIVATE rcc::numeric)
+    target_compile_options(benchmark_matmul_strategy_selector PRIVATE -O3 -Wall -Wextra -Wpedantic)
 endif()
 
 include(GNUInstallDirs)

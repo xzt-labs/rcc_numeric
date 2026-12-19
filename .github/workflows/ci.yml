@@ -33,5 +33,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install --yes libicu-dev pkg-config
       - run: cmake -S . -B build-bench -DCMAKE_BUILD_TYPE=Release -DRCC_BUILD_TESTS=OFF -DRCC_BUILD_BENCHMARKS=ON
-      - run: cmake --build build-bench --parallel 2 --target benchmark_linalg benchmark_matmul_tiling benchmark_matmul_microkernel benchmark_matmul_direct_output_tiling
+      - run: cmake --build build-bench --parallel 2 --target benchmark_linalg benchmark_matmul_tiling benchmark_matmul_microkernel benchmark_matmul_direct_output_tiling benchmark_matmul_strategy_selector
       - run: sh -n benchmarks/run_kernel_optimization_suite.sh
+      - run: ./build-bench/benchmark_matmul_strategy_selector
