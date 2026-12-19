@@ -103,42 +103,82 @@ rcc::Tensor<T> row_blocked_transposed(
 
 // Variant A: named scalar accumulators, preserving ascending p order.
 template <typename T>
-rcc::Tensor<T> row_blocked_register_transposed(const rcc::Tensor<T>& left, const rcc::Tensor<T>& right) {
-    const std::size_t m=left.shape()[0], k=left.shape()[1], n=right.shape()[1];
-    auto output=rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m,n});
-    const T* a=left.data_ptr();
-    const auto& layout=rcc::detail::TensorAccess<T>::layout(right);
-    const T* b=rcc::detail::TensorAccess<T>::storage_data(right)+static_cast<std::size_t>(layout.offset());
-    T* c=output.data_ptr();
-    std::size_t i0=0;
-    for (; m-i0>=8; i0+=8) for (std::size_t j=0;j<n;++j) {
-        T x0{},x1{},x2{},x3{},x4{},x5{},x6{},x7{};
-        const T* a0=a+(i0+0)*k; const T* a1=a+(i0+1)*k;
-        const T* a2=a+(i0+2)*k; const T* a3=a+(i0+3)*k;
-        const T* a4=a+(i0+4)*k; const T* a5=a+(i0+5)*k;
-        const T* a6=a+(i0+6)*k; const T* a7=a+(i0+7)*k;
-        const T* rhs=b+j*k;
-        for (std::size_t p=0;p<k;++p) {
-            const T v=rhs[p];
-            x0=rcc::checked_add_value(x0,rcc::checked_multiply_value(a0[p],v));
-            x1=rcc::checked_add_value(x1,rcc::checked_multiply_value(a1[p],v));
-            x2=rcc::checked_add_value(x2,rcc::checked_multiply_value(a2[p],v));
-            x3=rcc::checked_add_value(x3,rcc::checked_multiply_value(a3[p],v));
-            x4=rcc::checked_add_value(x4,rcc::checked_multiply_value(a4[p],v));
-            x5=rcc::checked_add_value(x5,rcc::checked_multiply_value(a5[p],v));
-            x6=rcc::checked_add_value(x6,rcc::checked_multiply_value(a6[p],v));
-            x7=rcc::checked_add_value(x7,rcc::checked_multiply_value(a7[p],v));
+rcc::Tensor<T> row_blocked_register_transposed(
+    const rcc::Tensor<T>& left, const rcc::Tensor<T>& right
+) {
+    const std::size_t m = left.shape()[0];
+    const std::size_t k = left.shape()[1];
+    const std::size_t n = right.shape()[1];
+    auto output =
+        rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m, n});
+    const T* a = left.data_ptr();
+    const auto& layout = rcc::detail::TensorAccess<T>::layout(right);
+    const T* b = rcc::detail::TensorAccess<T>::storage_data(right) +
+        static_cast<std::size_t>(layout.offset());
+    T* c = output.data_ptr();
+
+    std::size_t i0 = 0;
+    for (; m - i0 >= 8; i0 += 8) {
+        for (std::size_t j = 0; j < n; ++j) {
+            T x0{}, x1{}, x2{}, x3{}, x4{}, x5{}, x6{}, x7{};
+            const T* a0 = a + (i0 + 0) * k;
+            const T* a1 = a + (i0 + 1) * k;
+            const T* a2 = a + (i0 + 2) * k;
+            const T* a3 = a + (i0 + 3) * k;
+            const T* a4 = a + (i0 + 4) * k;
+            const T* a5 = a + (i0 + 5) * k;
+            const T* a6 = a + (i0 + 6) * k;
+            const T* a7 = a + (i0 + 7) * k;
+            const T* rhs = b + j * k;
+
+            for (std::size_t p = 0; p < k; ++p) {
+                const T value = *rhs;
+                x0 = rcc::checked_add_value(
+                    x0, rcc::checked_multiply_value(*a0, value));
+                x1 = rcc::checked_add_value(
+                    x1, rcc::checked_multiply_value(*a1, value));
+                x2 = rcc::checked_add_value(
+                    x2, rcc::checked_multiply_value(*a2, value));
+                x3 = rcc::checked_add_value(
+                    x3, rcc::checked_multiply_value(*a3, value));
+                x4 = rcc::checked_add_value(
+                    x4, rcc::checked_multiply_value(*a4, value));
+                x5 = rcc::checked_add_value(
+                    x5, rcc::checked_multiply_value(*a5, value));
+                x6 = rcc::checked_add_value(
+                    x6, rcc::checked_multiply_value(*a6, value));
+                x7 = rcc::checked_add_value(
+                    x7, rcc::checked_multiply_value(*a7, value));
+
+                ++a0; ++a1; ++a2; ++a3;
+                ++a4; ++a5; ++a6; ++a7;
+                ++rhs;
+            }
+
+            c[(i0 + 0) * n + j] = x0;
+            c[(i0 + 1) * n + j] = x1;
+            c[(i0 + 2) * n + j] = x2;
+            c[(i0 + 3) * n + j] = x3;
+            c[(i0 + 4) * n + j] = x4;
+            c[(i0 + 5) * n + j] = x5;
+            c[(i0 + 6) * n + j] = x6;
+            c[(i0 + 7) * n + j] = x7;
         }
-        c[(i0+0)*n+j]=x0; c[(i0+1)*n+j]=x1;
-        c[(i0+2)*n+j]=x2; c[(i0+3)*n+j]=x3;
-        c[(i0+4)*n+j]=x4; c[(i0+5)*n+j]=x5;
-        c[(i0+6)*n+j]=x6; c[(i0+7)*n+j]=x7;
     }
-    for (std::size_t i=i0;i<m;++i) for (std::size_t j=0;j<n;++j) {
-        T acc{}; const T* lhs=a+i*k; const T* rhs=b+j*k;
-        for (std::size_t p=0;p<k;++p)
-            acc=rcc::checked_add_value(acc,rcc::checked_multiply_value(lhs[p],rhs[p]));
-        c[i*n+j]=acc;
+
+    // Rows not covered by a full eight-row tile use the direct scalar path.
+    for (std::size_t i = i0; i < m; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            T accumulator{};
+            const T* lhs = a + i * k;
+            const T* rhs = b + j * k;
+            for (std::size_t p = 0; p < k; ++p) {
+                accumulator = rcc::checked_add_value(
+                    accumulator,
+                    rcc::checked_multiply_value(lhs[p], rhs[p]));
+            }
+            c[i * n + j] = accumulator;
+        }
     }
     return output;
 }
