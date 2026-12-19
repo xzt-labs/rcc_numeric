@@ -23,6 +23,39 @@ using sum_dtype_t = std::conditional_t<
     std::is_integral_v<T>, std::int64_t, T
 >;
 
+namespace detail {
+
+// Traverse logical tensor order without reconstructing an index vector for
+// every element. Contiguous tensors use a direct pointer walk; views use the
+// already validated stride iterator.
+template<typename T, typename Function>
+void for_each_logical_value(const Tensor<T>& input, Function&& function) {
+    const std::size_t count = input.size();
+    if (count == 0) return;
+
+    auto&& visit = function;
+    if (input.is_contiguous()) {
+        const T* data = input.data_ptr();
+        for (std::size_t i = 0; i < count; ++i)
+            visit(data[i]);
+        return;
+    }
+
+    const auto& layout = TensorAccess<T>::layout(input);
+    const auto plan = IterationPlan<1>::make(
+        input.shape(),
+        std::array<IterationOperand, 1>{{
+            {&layout, sizeof(T), TensorAccess<T>::storage_size(input)}
+        }}
+    );
+    const T* storage = TensorAccess<T>::storage_data(input);
+    plan.for_each([&](std::size_t, const auto& offsets) {
+        visit(storage[static_cast<std::size_t>(offsets[0])]);
+    });
+}
+
+} // namespace detail
+
 inline std::size_t normalize_reduction_axis(
     std::ptrdiff_t axis,
     std::size_t rank
@@ -47,10 +80,9 @@ Tensor<sum_dtype_t<T>> sum(const Tensor<T>& input) {
     using Out = sum_dtype_t<T>;
     Tensor<Out> result({});
     Out total = Out{0};
-    for (std::size_t i = 0; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        total = checked_add_value(total, static_cast<Out>(input.at(index)));
-    }
+    detail::for_each_logical_value(input, [&](T value) {
+        total = checked_add_value(total, static_cast<Out>(value));
+    });
     result.at({}) = total;
     return result;
 }
@@ -129,10 +161,9 @@ Tensor<reduction_dtype_t<T>> mean(const Tensor<T>& input) {
         throw std::domain_error("mean de un tensor vacio no definido");
     std::vector<Out> values;
     values.reserve(input.size());
-    for (std::size_t i = 0; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        values.push_back(static_cast<Out>(input.at(index)));
-    }
+    detail::for_each_logical_value(input, [&](T value) {
+        values.push_back(static_cast<Out>(value));
+    });
     Tensor<Out> result({});
     result.at({}) = stable_mean_values(values);
     return result;
@@ -342,11 +373,16 @@ Tensor<T> min(const Tensor<T>& input) {
     if (input.size() == 0)
         throw std::domain_error("min de un tensor vacio no definido");
     Tensor<T> result({});
-    T value = input.at(unravel_index(0, input.shape()));
-    for (std::size_t i = 1; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        value = reduction_min_value(value, input.at(index));
-    }
+    T value{};
+    bool first = true;
+    detail::for_each_logical_value(input, [&](T current) {
+        if (first) {
+            value = current;
+            first = false;
+        } else {
+            value = reduction_min_value(value, current);
+        }
+    });
     result.at({}) = value;
     return result;
 }
@@ -356,11 +392,16 @@ Tensor<T> max(const Tensor<T>& input) {
     if (input.size() == 0)
         throw std::domain_error("max de un tensor vacio no definido");
     Tensor<T> result({});
-    T value = input.at(unravel_index(0, input.shape()));
-    for (std::size_t i = 1; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        value = reduction_max_value(value, input.at(index));
-    }
+    T value{};
+    bool first = true;
+    detail::for_each_logical_value(input, [&](T current) {
+        if (first) {
+            value = current;
+            first = false;
+        } else {
+            value = reduction_max_value(value, current);
+        }
+    });
     result.at({}) = value;
     return result;
 }
