@@ -49,32 +49,65 @@ of parity in call overhead with the C++ harness.
 
 ## Run on the Haswell host
 
-```sh
-cmake -S . -B /tmp/rcc-haswell-blocked-build \\
+~~~sh
+cmake -S . -B /tmp/rcc-haswell-blocked-build \
   -DCMAKE_BUILD_TYPE=Release -DRCC_BUILD_TESTS=OFF -DRCC_BUILD_BENCHMARKS=ON
 cmake --build /tmp/rcc-haswell-blocked-build --target benchmark_matmul_haswell_blocked -j2
 python3 -m py_compile benchmarks/benchmark_matmul_haswell_blocked.py
-python3 benchmarks/benchmark_matmul_haswell_blocked.py \\
-  --binary /tmp/rcc-haswell-blocked-build/benchmark_matmul_haswell_blocked \\
+python3 benchmarks/benchmark_matmul_haswell_blocked.py \
+  --binary /tmp/rcc-haswell-blocked-build/benchmark_matmul_haswell_blocked \
   --rounds 9
-```
+~~~
 
 Start with the large cases only if runtime is constrained:
 
-```sh
-python3 benchmarks/benchmark_matmul_haswell_blocked.py \\
-  --binary /tmp/rcc-haswell-blocked-build/benchmark_matmul_haswell_blocked \\
+~~~sh
+python3 benchmarks/benchmark_matmul_haswell_blocked.py \
+  --binary /tmp/rcc-haswell-blocked-build/benchmark_matmul_haswell_blocked \
   --rounds 9 --only-large
-```
+~~~
+
+## Haswell host results
+
+Local run on the user's Haswell host, with OpenBLAS 0.3.34.237.2 configured
+and verified at one thread. The host reported 32 KiB L1d, 256 KiB L2, and
+3 MiB L3. The driver completed all 10 dtype/shape combinations and validated
+all eight configurations against NumPy.
+
+The table reports the fastest candidate configuration per case. Times are
+medians in microseconds; the ratio is candidate time divided by NumPy time.
+
+| dtype | shape (M,K,N) | fastest tile/block | candidate µs | NumPy µs | ratio |
+|---|---:|---:|---:|---:|---:|
+| f32 | 384×256×384 | 4×2 / 64×32 | 4856.678 | 1048.440 | 4.63× |
+| f32 | 512×384×512 | 2×4 / 64×64 | 12388.046 | 4953.499 | 2.50× |
+| f32 | 768×512×768 | 2×4 / 64×64 | 37934.441 | 8773.695 | 4.32× |
+| f32 | 383×255×383 | 4×2 / 64×64 | 5490.947 | 1128.287 | 4.87× |
+| f32 | 385×257×385 | 4×2 / 64×32 | 5371.885 | 1118.060 | 4.80× |
+| f64 | 384×256×384 | 2×4 / 64×64 | 9719.435 | 2283.385 | 4.26× |
+| f64 | 512×384×512 | 2×4 / 32×64 | 24403.350 | 7211.048 | 3.38× |
+| f64 | 768×512×768 | 4×2 / 64×64 | 80178.781 | 17753.298 | 4.52× |
+| f64 | 383×255×383 | 4×2 / 64×64 | 9823.690 | 2359.410 | 4.16× |
+| f64 | 385×257×385 | 4×2 / 64×64 | 10005.371 | 4728.794 | 2.12× |
+
+The f64 385×257×385 NumPy samples varied substantially (about 2.34–7.21
+ms), so its 2.12x ratio is less stable than the other comparisons. Several
+other NumPy runs also show occasional outliers; medians are reported rather
+than selecting individual best samples.
 
 ## Interpretation and promotion gate
 
-A faster result is not sufficient by itself. Inspect the generated assembly for
-2x4 and 4x2, especially the K loop. Check whether accumulator vectors are
-spilled/reloaded, and distinguish those spills from ordinary stack-frame,
-pointer, and loop-counter traffic. Record CPU/cache information alongside the
-results. Keep all candidates experimental unless gains are repeatable across
-both dtypes and regular/irregular dimensions, correctness passes, and the
-improvement survives a fair comparison with the existing 2x2 candidate.
+Correctness passed for every candidate, but no candidate approached NumPy:
+the fastest blocked kernel was 2.50–4.87x slower for f32 and 2.12–4.52x
+slower for f64 in these runs. The larger 2x4 and 4x2 register tiles generally
+improved on the 2x2 baseline, while outer cache blocking alone did not produce
+a consistent gain. No block/tile combination is a production candidate.
 
-No production dispatch or automatic tile selector is introduced here.
+Because the measured implementation remains substantially slower than the
+existing optimized BLAS baseline, a deeper assembly/spill investigation is
+not justified as a promotion step for this implementation. The result does
+not establish that cache blocking is intrinsically ineffective; it rejects
+these specific microtiles, loop structure, and block sizes on this host.
+
+Keep this experiment benchmark-only. Do not add production dispatch or an
+automatic tile selector from these results.
