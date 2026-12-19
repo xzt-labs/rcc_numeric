@@ -23,6 +23,8 @@ struct IterationOperand {
 struct OperandIteration {
     std::ptrdiff_t initial_offset = 0;
     std::vector<std::ptrdiff_t> strides;
+    // Prevalidated rewind distance for carrying this axis to its origin.
+    std::vector<std::ptrdiff_t> rewinds;
 };
 
 // Prepared, non-owning traversal for a fixed number of operands.
@@ -64,40 +66,45 @@ public:
     void for_each(Function&& function) const {
         if (size_ == 0) return;
 
-        std::vector<std::size_t> coordinates(shape_.size(), 0);
         OperandOffsets offsets{};
         for (std::size_t operand = 0; operand < OperandCount; ++operand)
             offsets[operand] = operands_[operand].initial_offset;
 
+        // Scalars and vectors do not need an odometer or coordinate buffer.
+        if (shape_.empty()) {
+            function(0, offsets);
+            return;
+        }
+        if (shape_.size() == 1) {
+            for (std::size_t linear = 0; linear < size_; ++linear) {
+                function(linear, offsets);
+                if (linear + 1 < size_) {
+                    for (std::size_t operand = 0;
+                         operand < OperandCount; ++operand)
+                        offsets[operand] += operands_[operand].strides[0];
+                }
+            }
+            return;
+        }
+
+        std::vector<std::size_t> coordinates(shape_.size(), 0);
         for (std::size_t linear = 0; linear < size_; ++linear) {
             function(linear, offsets);
             if (linear + 1 == size_) break;
 
             for (std::size_t axis = shape_.size(); axis-- > 0;) {
                 ++coordinates[axis];
-
                 if (coordinates[axis] < shape_[axis]) {
                     for (std::size_t operand = 0;
-                         operand < OperandCount; ++operand) {
-                        offsets[operand] = checked_add(
-                            offsets[operand],
-                            operands_[operand].strides[axis]
-                        );
-                    }
+                         operand < OperandCount; ++operand)
+                        offsets[operand] += operands_[operand].strides[axis];
                     break;
                 }
 
                 coordinates[axis] = 0;
                 for (std::size_t operand = 0;
-                     operand < OperandCount; ++operand) {
-                    const auto rewind = checked_multiply(
-                        operands_[operand].strides[axis],
-                        shape_[axis] - 1
-                    );
-                    offsets[operand] = checked_subtract(
-                        offsets[operand], rewind
-                    );
-                }
+                     operand < OperandCount; ++operand)
+                    offsets[operand] -= operands_[operand].rewinds[axis];
             }
         }
     }
@@ -192,6 +199,7 @@ private:
             auto& prepared = operands_[operand];
             prepared.initial_offset = layout->offset();
             prepared.strides.assign(shape_.size(), 0);
+            prepared.rewinds.assign(shape_.size(), 0);
 
             const auto leading = shape_.size() - layout->shape().size();
             for (std::size_t axis = 0; axis < shape_.size(); ++axis) {
@@ -224,11 +232,11 @@ private:
             if (size_ != 0) {
                 auto maximum_offset = prepared.initial_offset;
                 for (std::size_t axis = 0; axis < shape_.size(); ++axis) {
+                    prepared.rewinds[axis] = checked_multiply(
+                        prepared.strides[axis], shape_[axis] - 1
+                    );
                     maximum_offset = checked_add(
-                        maximum_offset,
-                        checked_multiply(
-                            prepared.strides[axis], shape_[axis] - 1
-                        )
+                        maximum_offset, prepared.rewinds[axis]
                     );
                 }
                 if (static_cast<std::size_t>(maximum_offset) >=
