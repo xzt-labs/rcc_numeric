@@ -18,9 +18,11 @@ namespace {
 
 using clock_type = std::chrono::steady_clock;
 
-// Row-major equivalents of the Haswell OpenBLAS register tiles:
-// SGEMM: 12 output rows x 8 contiguous columns.
-// DGEMM: 12 output rows x 4 contiguous columns.
+// Experimental row-major output tiles chosen for this RCC kernel:
+// SGEMM-like path: 12 output rows x 8 contiguous columns.
+// DGEMM-like path: 12 output rows x 4 contiguous columns.
+// These are NOT the OpenBLAS Haswell kernel tile dimensions (8x4 SGEMM,
+// 4x8 DGEMM); only the broad packed-panel dataflow is being compared.
 //
 // SIMD lanes represent independent output columns, not reduction positions.
 // Each accumulator remains a complete output row segment for the whole K panel.
