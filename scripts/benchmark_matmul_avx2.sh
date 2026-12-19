@@ -10,4 +10,4 @@ grep -qw fma /proc/cpuinfo || { echo "CPU does not advertise FMA" >&2; exit 1; }
 mkdir -p "${OUT}"
 echo "Compiler: $(" ${CXX} --version | head -n 1)"
 "${CXX}" -std=c++17 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -march=native -mavx2 -mfma "${SOURCE}" -o "${OUT}/matmul_avx2_microkernel"
-"${OUT}/matmul_avx2_microkernel | tee "${OUT}/results.txt"
+"${OUT}/matmul_avx2_microkernel" | tee "${OUT}/results.txt"
