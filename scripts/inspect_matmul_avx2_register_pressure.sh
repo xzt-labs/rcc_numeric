@@ -43,10 +43,10 @@ for profile in generic native; do
     for symbol in "${symbols[@]}"; do
         asm="${OUT}/${profile}.${symbol}.asm"
         objdump -d -Mintel --disassemble="${symbol}" "${OUT}/${profile}.o" > "${asm}"
-        ymm_unique="$(grep -Eio '\\bymm[0-9]+' "${asm}" | sort -u | wc -l)"
-        ymm_refs="$(grep -Eio '\\bymm[0-9]+' "${asm}" | wc -l)"
-        fma="$(grep -Eic '\\bvfmadd' "${asm}" || true)"
-        stack_mem="$(grep -Eic '\\[(rsp|rbp)([+-][^]]*)?\\]' "${asm}" || true)"
+        ymm_unique="$(grep -Eio '\bymm[0-9]+' "${asm}" | sort -u | wc -l)"
+        ymm_refs="$(grep -Eio '\bymm[0-9]+' "${asm}" | wc -l)"
+        fma="$(grep -Eic '\bvfmadd' "${asm}" || true)"
+        stack_mem="$(grep -Eic '\[(rsp|rbp)([+-][^]]*)?\]' "${asm}" || true)"
         stack_bytes="see .su"
         echo "${symbol}: ymm_unique=${ymm_unique} ymm_refs=${ymm_refs} fma_insns=${fma} stack_mem_operands=${stack_mem} stack_frame=${stack_bytes}"
     done
