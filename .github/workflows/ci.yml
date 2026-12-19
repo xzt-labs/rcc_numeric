@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m py_compile scripts/fetch_qwen3_tensor_samples.py scripts/verify_qwen3_tensor_samples.py scripts/verify_qwen3_math_fixtures.py benchmarks/benchmark_matmul_numpy.py benchmarks/benchmark_matmul_haswell.py benchmarks/benchmark_matmul_haswell_microkernel.py benchmarks/benchmark_matmul_haswell_blocked.py
+      - run: python3 -m py_compile scripts/fetch_qwen3_tensor_samples.py scripts/verify_qwen3_tensor_samples.py scripts/verify_qwen3_math_fixtures.py benchmarks/benchmark_matmul_numpy.py benchmarks/benchmark_matmul_haswell.py benchmarks/benchmark_matmul_haswell_microkernel.py benchmarks/benchmark_matmul_haswell_blocked.py benchmarks/benchmark_matmul_haswell_packed.py
       - run: sudo apt-get update && sudo apt-get install --yes libicu-dev pkg-config
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DRCC_ENABLE_SANITIZERS=ON
       - run: cmake --build build --parallel 2
@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m py_compile scripts/fetch_qwen3_tensor_samples.py scripts/verify_qwen3_tensor_samples.py scripts/verify_qwen3_math_fixtures.py benchmarks/benchmark_matmul_numpy.py benchmarks/benchmark_matmul_haswell.py benchmarks/benchmark_matmul_haswell_microkernel.py benchmarks/benchmark_matmul_haswell_blocked.py
+      - run: python3 -m py_compile scripts/fetch_qwen3_tensor_samples.py scripts/verify_qwen3_tensor_samples.py scripts/verify_qwen3_math_fixtures.py benchmarks/benchmark_matmul_numpy.py benchmarks/benchmark_matmul_haswell.py benchmarks/benchmark_matmul_haswell_microkernel.py benchmarks/benchmark_matmul_haswell_blocked.py benchmarks/benchmark_matmul_haswell_packed.py
       - run: sudo apt-get update && sudo apt-get install --yes libicu-dev pkg-config
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --parallel 2
@@ -33,6 +33,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install --yes libicu-dev pkg-config
       - run: cmake -S . -B build-bench -DCMAKE_BUILD_TYPE=Release -DRCC_BUILD_TESTS=OFF -DRCC_BUILD_BENCHMARKS=ON
-      - run: cmake --build build-bench --parallel 2 --target benchmark_linalg benchmark_matmul_tiling benchmark_matmul_microkernel benchmark_matmul_direct_output_tiling benchmark_matmul_strategy_selector benchmark_matmul_haswell benchmark_matmul_haswell_microkernel benchmark_matmul_haswell_blocked
+      - run: cmake --build build-bench --parallel 2 --target benchmark_linalg benchmark_matmul_tiling benchmark_matmul_microkernel benchmark_matmul_direct_output_tiling benchmark_matmul_strategy_selector benchmark_matmul_haswell benchmark_matmul_haswell_microkernel benchmark_matmul_haswell_blocked benchmark_matmul_haswell_packed
       - run: sh -n benchmarks/run_kernel_optimization_suite.sh
       - run: ./build-bench/benchmark_matmul_strategy_selector
