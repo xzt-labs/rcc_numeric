@@ -18,9 +18,11 @@ namespace {
 
 using clock_type = std::chrono::steady_clock;
 
+#ifdef RCC_ENABLE_STAGE_PROFILE
 struct StageProfile { double output_allocation_us=0, scratch_allocation_us=0, pack_a_us=0, pack_b_us=0, microkernel_us=0, fringe_us=0; };
 StageProfile g_profile;
 template<class D> double elapsed_us(D d) { return std::chrono::duration<double,std::micro>(d).count(); }
+#endif
 
 // Experimental row-major output tiles chosen for this RCC kernel:
 // SGEMM-like path: 12 output rows x 8 contiguous columns.
@@ -148,9 +150,13 @@ rcc::Tensor<T> blas_style_kernel(
     const std::size_t k = a.shape()[1];
     const std::size_t n = bt.shape()[1];
 
+    #ifdef RCC_ENABLE_STAGE_PROFILE
     const auto output_start=clock_type::now();
+    #endif
     auto output = rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m, n});
+    #ifdef RCC_ENABLE_STAGE_PROFILE
     g_profile.output_allocation_us += elapsed_us(clock_type::now()-output_start);
+    #endif
     if (m == 0 || n == 0) return output;
     if (k == 0) {
         std::fill_n(output.data_ptr(), output.size(), T{});
@@ -175,10 +181,14 @@ rcc::Tensor<T> blas_style_kernel(
         static_cast<std::size_t>(b_layout.strides()[1] / static_cast<std::ptrdiff_t>(sizeof(T)));
 
     // Scratch allocation is part of the timed call, just like output allocation.
+    #ifdef RCC_ENABLE_STAGE_PROFILE
     const auto scratch_start=clock_type::now();
+    #endif
     std::unique_ptr<T[]> packed_a(new T[MC * KC]);
     std::unique_ptr<T[]> packed_b(new T[KC * NC]);
+    #ifdef RCC_ENABLE_STAGE_PROFILE
     g_profile.scratch_allocation_us += elapsed_us(clock_type::now()-scratch_start);
+    #endif
 
     // BLAS-like macro-kernel order: N panel, K panel, M panel.
     // The packed B panel is reused across all M panels for this N/K region.
@@ -186,29 +196,39 @@ rcc::Tensor<T> blas_style_kernel(
         const std::size_t nc = std::min(NC, n - j0);
         for (std::size_t p0 = 0; p0 < k; p0 += KC) {
             const std::size_t kc = std::min(KC, k - p0);
+            #ifdef RCC_ENABLE_STAGE_PROFILE
             const auto pack_b_start=clock_type::now();
+            #endif
             for (std::size_t q = 0; q < nc; ++q) {
                 const T* source_column = b_storage
                     + (j0 + q) * b_col_stride + p0 * b_row_stride;
                 for (std::size_t p = 0; p < kc; ++p) packed_b[p * NC + q] = source_column[p * b_row_stride];
             }
+            #ifdef RCC_ENABLE_STAGE_PROFILE
             g_profile.pack_b_us += elapsed_us(clock_type::now()-pack_b_start);
+            #endif
 
             const bool accumulate = p0 != 0;
             for (std::size_t i0 = 0; i0 < m; i0 += MC) {
                 const std::size_t mc = std::min(MC, m - i0);
 
+                #ifdef RCC_ENABLE_STAGE_PROFILE
                 const auto pack_a_start=clock_type::now();
+                #endif
                 for (std::size_t r = 0; r < mc; ++r) {
                     const T* source_row = a_storage
                         + (i0 + r) * a_row_stride + p0 * a_col_stride;
                     for (std::size_t p = 0; p < kc; ++p) packed_a[p * mc + r] = source_row[p * a_col_stride];
                 }
+                #ifdef RCC_ENABLE_STAGE_PROFILE
                 g_profile.pack_a_us += elapsed_us(clock_type::now()-pack_a_start);
+                #endif
 
                 const std::size_t full_m = mc - (mc % MR);
                 const std::size_t full_n = nc - (nc % NR);
+                #ifdef RCC_ENABLE_STAGE_PROFILE
                 const auto micro_start=clock_type::now();
+                #endif
                 for (std::size_t i = 0; i < full_m; i += MR) {
                     for (std::size_t j = 0; j < full_n; j += NR) {
                         T* c_tile = c + (i0 + i) * n + j0 + j;
@@ -226,8 +246,12 @@ rcc::Tensor<T> blas_style_kernel(
                     }
                 }
 
+                #ifdef RCC_ENABLE_STAGE_PROFILE
                 g_profile.microkernel_us += elapsed_us(clock_type::now()-micro_start);
+                #endif
+                #ifdef RCC_ENABLE_STAGE_PROFILE
                 const auto fringe_start=clock_type::now();
+                #endif
                 // Scalar fringe only: full tiles stay on the register kernel.
                 for (std::size_t r = 0; r < mc; ++r) {
                     for (std::size_t q = 0; q < nc; ++q) {
@@ -239,7 +263,9 @@ rcc::Tensor<T> blas_style_kernel(
                         c[(i0 + r) * n + j0 + q] = sum;
                     }
                 }
+                #ifdef RCC_ENABLE_STAGE_PROFILE
                 g_profile.fringe_us += elapsed_us(clock_type::now()-fringe_start);
+                #endif
             }
         }
     }
@@ -273,12 +299,15 @@ int run(
     };
 
     (void)kernel();
+    #ifdef RCC_ENABLE_STAGE_PROFILE
     g_profile = {};
+    #endif
     const auto start = clock_type::now();
     auto result = kernel();
     const auto stop = clock_type::now();
     const double elapsed_us =
         std::chrono::duration<double, std::micro>(stop - start).count();
+#ifdef RCC_ENABLE_STAGE_PROFILE
     if (mode == "profile") std::cerr << std::setprecision(12)
         << "{\"profile_output_allocation_us\":" << g_profile.output_allocation_us
         << ",\"profile_scratch_allocation_us\":" << g_profile.scratch_allocation_us
@@ -286,6 +315,7 @@ int run(
         << ",\"profile_pack_b_us\":" << g_profile.pack_b_us
         << ",\"profile_microkernel_us\":" << g_profile.microkernel_us
         << ",\"profile_fringe_us\":" << g_profile.fringe_us << "}\n";
+#endif
 
     std::ofstream file(output_path, std::ios::binary | std::ios::trunc);
     if (!file) throw std::runtime_error("cannot open output file");
