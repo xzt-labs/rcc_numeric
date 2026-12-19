@@ -53,7 +53,8 @@ Build with `RCC_BUILD_BENCHMARKS=ON`, then run:
 
 Before timing, the benchmark runs 18 numerical edge fixtures per dtype:
 six irregular/small shapes crossed with subnormal/near-zero, large-magnitude,
-and non-finite input patterns. The comparator treats paired NaNs as matching,
+and non-finite input patterns. It also times four additional irregular shapes
+that were not part of the original candidate set, to reduce shape-selection bias. The comparator treats paired NaNs as matching,
 requires infinities to have the same sign, distinguishes positive and negative
 zero, and requires exact equality for finite values. A mismatch aborts the run.
 This avoids the common false pass where `std::max` silently ignores a NaN

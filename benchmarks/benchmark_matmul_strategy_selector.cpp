@@ -11,6 +11,7 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -440,7 +441,7 @@ int main() {
     measure_selector_cost();
     validate_numerical_edges<float>();
     validate_numerical_edges<double>();
-    std::cout << "numerical_edge_cases=36_per_dtype; comparison=IEEE-aware_exact\\n";
+    std::cout << "numerical_edge_cases=18_per_dtype; total=36; comparison=IEEE-aware_exact\\n";
     for (const auto& shape : {std::array<std::size_t, 3>{48, 64, 40},
                               std::array<std::size_t, 3>{96, 96, 80},
                               std::array<std::size_t, 3>{160, 160, 128},
@@ -449,7 +450,12 @@ int main() {
                               std::array<std::size_t, 3>{13, 17, 11},
                               std::array<std::size_t, 3>{31, 37, 29},
                               std::array<std::size_t, 3>{65, 67, 63},
-                              std::array<std::size_t, 3>{128, 96, 80}}) {
+                              std::array<std::size_t, 3>{128, 96, 80},
+                              // Held-out irregular shapes for validation, not model fitting.
+                              std::array<std::size_t, 3>{23, 31, 19},
+                              std::array<std::size_t, 3>{47, 29, 37},
+                              std::array<std::size_t, 3>{73, 41, 53},
+                              std::array<std::size_t, 3>{127, 65, 97}}) {
         run_case<float>(shape[0], shape[1], shape[2]);
         run_case<double>(shape[0], shape[1], shape[2]);
     }
