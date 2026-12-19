@@ -25,6 +25,6 @@ for profile in generic native; do
  echo "--- ${profile} ---"
  for reg in xmm ymm zmm; do printf "%s references: " "${reg}"; grep -Eic "${reg}[0-9]+" "${asm}" || true; done
  printf "FMA references: "; grep -Eic 'vfmadd|vfnmadd' "${asm}" || true
- printf "Stack references: "; grep -Eic '\\[(rsp|rbp)([+-]0x[0-9a-f]+)?\\]' "${asm}" || true
+ printf "Stack references: "; grep -Eic "rsp|rbp" "${asm}" || true
 done
 echo "Inspect *.vectorization.txt, *.disassembly.txt, *.target-options.txt and generic.su/native.su."
