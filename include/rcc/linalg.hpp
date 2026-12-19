@@ -697,13 +697,10 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
                             static_cast<std::ptrdiff_t>(p) * left_column_stride]
                     );
                     const Out right_value = static_cast<Out>(
-                        right_batch +
-                            static_cast<std::ptrdiff_t>(p) * right_row_stride
-                            ? right_batch[
-                                static_cast<std::ptrdiff_t>(p) * right_row_stride +
-                                right_column_offset
-                              ]
-                            : B{}
+                        right_batch[
+                            static_cast<std::ptrdiff_t>(p) * right_row_stride +
+                            right_column_offset
+                        ]
                     );
                     accumulator = checked_add_value(
                         accumulator,
