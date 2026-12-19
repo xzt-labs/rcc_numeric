@@ -156,6 +156,75 @@ private:
         return stride * static_cast<std::ptrdiff_t>(count);
     }
 
+    // Collapse singleton dimensions and adjacent axes whose strides
+    // describe one affine contiguous run for every operand. This reduces
+    // odometer dimensions without changing the logical row-major order.
+    void compact_axes() {
+        if (size_ == 0) return;
+
+        for (std::size_t axis = shape_.size(); axis-- > 0;) {
+            if (shape_[axis] != 1) continue;
+            shape_.erase(shape_.begin() + static_cast<std::ptrdiff_t>(axis));
+            for (auto& operand : operands_) {
+                operand.strides.erase(
+                    operand.strides.begin() +
+                    static_cast<std::ptrdiff_t>(axis)
+                );
+                operand.rewinds.erase(
+                    operand.rewinds.begin() +
+                    static_cast<std::ptrdiff_t>(axis)
+                );
+            }
+        }
+
+        std::size_t remaining = shape_.size();
+        while (remaining > 1) {
+            const std::size_t inner = remaining - 1;
+            const std::size_t outer = inner - 1;
+            bool mergeable = true;
+
+            for (const auto& operand : operands_) {
+                const auto outer_stride = operand.strides[outer];
+                const auto inner_stride = operand.strides[inner];
+                if (inner_stride == 0) {
+                    if (outer_stride != 0) mergeable = false;
+                } else if (outer_stride % inner_stride != 0 ||
+                           static_cast<std::size_t>(
+                               outer_stride / inner_stride
+                           ) != shape_[inner]) {
+                    mergeable = false;
+                }
+                if (!mergeable) break;
+            }
+
+            if (!mergeable) {
+                --remaining;
+                continue;
+            }
+
+            // checked_size() proved the complete non-empty shape product
+            // fits size_t. The merged product is therefore also representable.
+            shape_[outer] *= shape_[inner];
+            for (auto& operand : operands_) {
+                operand.rewinds[outer] = checked_add(
+                    operand.rewinds[outer], operand.rewinds[inner]
+                );
+                operand.strides.erase(
+                    operand.strides.begin() +
+                    static_cast<std::ptrdiff_t>(inner)
+                );
+                operand.rewinds.erase(
+                    operand.rewinds.begin() +
+                    static_cast<std::ptrdiff_t>(inner)
+                );
+            }
+            shape_.erase(
+                shape_.begin() + static_cast<std::ptrdiff_t>(inner)
+            );
+            --remaining;
+        }
+    }
+
     static std::size_t checked_size(
         const std::vector<std::size_t>& shape
     ) {
@@ -246,6 +315,7 @@ private:
                     );
             }
         }
+        compact_axes();
     }
 };
 
