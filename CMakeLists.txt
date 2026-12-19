@@ -130,6 +130,14 @@ if(RCC_BUILD_BENCHMARKS)
     target_compile_options(benchmark_matmul_haswell_blocked PRIVATE
         -O3 -march=haswell -mavx2 -mfma -Wall -Wextra -Wpedantic)
 
+
+    # Haswell-only packed-panel matmul experiment; all packing is timed.
+    add_executable(benchmark_matmul_haswell_packed
+        benchmarks/benchmark_matmul_haswell_packed.cpp)
+    target_link_libraries(benchmark_matmul_haswell_packed PRIVATE rcc::numeric)
+    target_compile_options(benchmark_matmul_haswell_packed PRIVATE
+        -O3 -march=haswell -mavx2 -mfma -Wall -Wextra -Wpedantic)
+
 endif()
 
 include(GNUInstallDirs)
