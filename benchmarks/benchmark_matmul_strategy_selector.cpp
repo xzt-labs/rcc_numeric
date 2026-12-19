@@ -41,7 +41,9 @@ rcc::Tensor<T> direct_transposed(
     const std::size_t n = right.shape()[1];
     auto output = rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m, n});
     const T* a = left.data_ptr();
-    const T* b = right.data_ptr();
+    const auto& right_layout = rcc::detail::TensorAccess<T>::layout(right);
+    const T* b = rcc::detail::TensorAccess<T>::storage_data(right) +
+        static_cast<std::size_t>(right_layout.offset());
     T* c = output.data_ptr();
     for (std::size_t i = 0; i < m; ++i) {
         for (std::size_t j = 0; j < n; ++j) {
@@ -70,7 +72,9 @@ rcc::Tensor<T> row_blocked_transposed(
     const std::size_t n = right.shape()[1];
     auto output = rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m, n});
     const T* a = left.data_ptr();
-    const T* b = right.data_ptr();
+    const auto& right_layout = rcc::detail::TensorAccess<T>::layout(right);
+    const T* b = rcc::detail::TensorAccess<T>::storage_data(right) +
+        static_cast<std::size_t>(right_layout.offset());
     T* c = output.data_ptr();
 
     for (std::size_t i0 = 0; i0 < m; i0 += Rows) {
