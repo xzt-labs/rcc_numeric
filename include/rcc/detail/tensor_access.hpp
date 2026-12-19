@@ -33,6 +33,17 @@ struct TensorAccess {
         return tensor.storage_->size();
     }
 
+    // Internal C-contiguous output whose elements must all be written
+    // before it can escape to public code.
+    static Tensor<T> make_uninitialized_contiguous(
+        std::vector<std::size_t> shape
+    ) {
+        return Tensor<T>(
+            std::move(shape),
+            typename Tensor<T>::UninitializedStorageTag{}
+        );
+    }
+
     // Internal factory for independently owned Fortran-contiguous results.
     // The factory stays internal; callers use strides or contiguous() when a
     // C-contiguous buffer is required.
@@ -57,12 +68,10 @@ struct TensorAccess {
             }
         }
 
-        auto values = std::make_shared<std::vector<T>>(count);
+        (void)count;
         return Tensor<T>(
-            Storage<T>(std::move(values)),
             std::move(shape),
-            std::move(strides),
-            0
+            typename Tensor<T>::UninitializedStorageTag{}
         );
     }
 };
