@@ -297,6 +297,26 @@ int main() {
         }
     }
 
+    // The stride-aware path must retain checked integer multiply/add.
+    const auto int64_max = std::numeric_limits<std::int64_t>::max();
+    Tensor<std::int64_t> overflow_left({1, 2}, {int64_max, 1});
+    Tensor<std::int64_t> overflow_product_rhs({1, 2}, {2, 0});
+    bool multiplication_overflow_caught = false;
+    try {
+        (void)matmul(overflow_left, overflow_product_rhs.transpose());
+    } catch (const std::overflow_error&) {
+        multiplication_overflow_caught = true;
+    }
+    assert(multiplication_overflow_caught);
+
+    Tensor<std::int64_t> overflow_sum_rhs({1, 2}, {1, 1});
+    bool accumulation_overflow_caught = false;
+    try {
+        (void)matmul(overflow_left, overflow_sum_rhs.transpose());
+    } catch (const std::overflow_error&) {
+        accumulation_overflow_caught = true;
+    }
+    assert(accumulation_overflow_caught);
     // Vector/vector, vector/matrix and matrix/vector promotion.
     Tensor<float> vector({3}, {1, 2, 3});
     auto dot_product = matmul(vector, vector);
