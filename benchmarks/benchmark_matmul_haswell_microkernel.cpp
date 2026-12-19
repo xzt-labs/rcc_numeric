@@ -158,9 +158,9 @@ rcc::Tensor<T> microkernel_register_gather_2xN(const rcc::Tensor<T>& a,
 }
 
 template<class T>
-int run(std::size_t m,std::size_t k,std::size_t n,const std::string& path) {
+int run(std::size_t m,std::size_t k,std::size_t n,const std::string& path,bool register_mode) {
     auto a=matrix<T>(m,k,11); auto rhs=matrix<T>(n,k,17); auto bt=rhs.transpose();
-    auto kernel=[&]{return std::string(argv[1])=="--run-register" ? microkernel_register_gather_2xN(a,bt) : microkernel_2xN(a,bt);};
+    auto kernel=[&]{return register_mode ? microkernel_register_gather_2xN(a,bt) : microkernel_2xN(a,bt);};
     (void)kernel();
     auto t0=clock_type::now(); auto out=kernel(); auto t1=clock_type::now();
     const double us=std::chrono::duration<double,std::micro>(t1-t0).count();
@@ -180,8 +180,8 @@ int main(int argc,char**argv) {
             std::cerr<<"usage: benchmark_matmul_haswell_microkernel --run|--run-register f32|f64 M K N output.bin\n"; return 2;
         }
         auto m=std::stoull(argv[3]),k=std::stoull(argv[4]),n=std::stoull(argv[5]);
-        if(argv[2]==std::string("f32")) return run<float>(m,k,n,argv[6]);
-        if(argv[2]==std::string("f64")) return run<double>(m,k,n,argv[6]);
+        if(argv[2]==std::string("f32")) return run<float>(m,k,n,argv[6],std::string(argv[1])=="--run-register");
+        if(argv[2]==std::string("f64")) return run<double>(m,k,n,argv[6],std::string(argv[1])=="--run-register");
         throw std::runtime_error("dtype must be f32 or f64");
     } catch(const std::exception&e) { std::cerr<<e.what()<<'\n'; return 1; }
 }
