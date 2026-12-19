@@ -176,12 +176,11 @@ rcc::Tensor<T> blas_style_kernel(
         const std::size_t nc = std::min(NC, n - j0);
         for (std::size_t p0 = 0; p0 < k; p0 += KC) {
             const std::size_t kc = std::min(KC, k - p0);
-            for (std::size_t p = 0; p < kc; ++p) {
-                T* packed_b_row = packed_b.get() + p * NC;
-                for (std::size_t q = 0; q < nc; ++q) {
-                    packed_b_row[q] = b_storage[
-                        (p0 + p) * b_row_stride + (j0 + q) * b_col_stride
-                    ];
+            for (std::size_t q = 0; q < nc; ++q) {
+                const T* source_column = b_storage
+                    + (j0 + q) * b_col_stride + p0 * b_row_stride;
+                for (std::size_t p = 0; p < kc; ++p) {
+                    packed_b[p * NC + q] = source_column[p * b_row_stride];
                 }
             }
 
@@ -189,12 +188,11 @@ rcc::Tensor<T> blas_style_kernel(
             for (std::size_t i0 = 0; i0 < m; i0 += MC) {
                 const std::size_t mc = std::min(MC, m - i0);
 
-                for (std::size_t p = 0; p < kc; ++p) {
-                    T* packed_a_row = packed_a.get() + p * mc;
-                    for (std::size_t r = 0; r < mc; ++r) {
-                        packed_a_row[r] = a_storage[
-                            (i0 + r) * a_row_stride + (p0 + p) * a_col_stride
-                        ];
+                for (std::size_t r = 0; r < mc; ++r) {
+                    const T* source_row = a_storage
+                        + (i0 + r) * a_row_stride + p0 * a_col_stride;
+                    for (std::size_t p = 0; p < kc; ++p) {
+                        packed_a[p * mc + r] = source_row[p * a_col_stride];
                     }
                 }
 
