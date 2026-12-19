@@ -11,6 +11,9 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#if defined(RCC_BENCH_HASWELL) && defined(__AVX2__) && defined(__FMA__)
+#include <immintrin.h>
+#endif
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -183,6 +186,51 @@ rcc::Tensor<T> row_blocked_register_transposed(
     }
     return output;
 }
+
+
+#if defined(RCC_BENCH_HASWELL) && defined(__AVX2__) && defined(__FMA__)
+template <typename T>
+rcc::Tensor<T> haswell_avx2_fma_transposed(
+    const rcc::Tensor<T>& left, const rcc::Tensor<T>& right
+) {
+    const std::size_t m = left.shape()[0], k = left.shape()[1];
+    const std::size_t n = right.shape()[1];
+    auto output = rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m, n});
+    const T* a = left.data_ptr();
+    const auto& layout = rcc::detail::TensorAccess<T>::layout(right);
+    const T* b = rcc::detail::TensorAccess<T>::storage_data(right) +
+        static_cast<std::size_t>(layout.offset());
+    T* c = output.data_ptr();
+    for (std::size_t i = 0; i < m; ++i) {
+        const T* lhs = a + i * k;
+        for (std::size_t j = 0; j < n; ++j) {
+            const T* rhs = b + j * k;
+            T total{};
+            std::size_t p = 0;
+            if constexpr (std::is_same_v<T, float>) {
+                __m256 acc = _mm256_setzero_ps();
+                for (; k - p >= 8; p += 8)
+                    acc = _mm256_fmadd_ps(_mm256_loadu_ps(lhs + p),
+                                          _mm256_loadu_ps(rhs + p), acc);
+                alignas(32) float lanes[8];
+                _mm256_store_ps(lanes, acc);
+                for (float lane : lanes) total += lane;
+            } else {
+                __m256d acc = _mm256_setzero_pd();
+                for (; k - p >= 4; p += 4)
+                    acc = _mm256_fmadd_pd(_mm256_loadu_pd(lhs + p),
+                                          _mm256_loadu_pd(rhs + p), acc);
+                alignas(32) double lanes[4];
+                _mm256_store_pd(lanes, acc);
+                for (double lane : lanes) total += lane;
+            }
+            for (; p < k; ++p) total += lhs[p] * rhs[p];
+            c[i * n + j] = total;
+        }
+    }
+    return output;
+}
+#endif
 
 template <typename T>
 bool same_value(T lhs, T rhs) {
@@ -533,57 +581,66 @@ void measure_selector_cost() {
 }
 
 
+
 template <typename T>
 int run_numpy_compatible_case(std::size_t m, std::size_t k, std::size_t n,
-                              const std::string& output_path) {
+                              const std::string& output_path, bool avx2) {
     const auto left = make_matrix<T>(m, k, 11);
     const auto rhs_storage = make_matrix<T>(n, k, 17);
     const auto right = rhs_storage.transpose();
-
-    auto kernel = [&] {
-        return row_blocked_register_transposed(left, right);
-    };
-
-    // Warmup and timed call use identical prebuilt inputs. Allocation of the
-    // result is inside the timed interval; serialization is outside it.
-    (void)kernel();
-    const double elapsed_us = time_once(kernel);
-    auto output = kernel();
-
+    auto scalar_kernel = [&] { return row_blocked_register_transposed(left, right); };
+#if defined(RCC_BENCH_HASWELL) && defined(__AVX2__) && defined(__FMA__)
+    auto vector_kernel = [&] { return haswell_avx2_fma_transposed(left, right); };
+    if (avx2) {
+        (void)vector_kernel();
+        const double elapsed_us = time_once(vector_kernel);
+        auto output = vector_kernel();
+        std::ofstream file(output_path, std::ios::binary | std::ios::trunc);
+        if (!file) throw std::runtime_error("cannot open RCC output file");
+        file.write(reinterpret_cast<const char*>(output.data_ptr()),
+                   static_cast<std::streamsize>(output.size() * sizeof(T)));
+        if (!file) throw std::runtime_error("cannot write RCC output file");
+        std::cout << std::setprecision(12)
+                  << "{\"dtype\":\"" << (sizeof(T) == 4 ? "float32" : "float64")
+                  << "\",\"m\":" << m << ",\"k\":" << k << ",\"n\":" << n
+                  << ",\"kernel\":\"haswell_avx2_fma\",\"elapsed_us\":" << elapsed_us
+                  << ",\"output_allocation_timed\":true}\n";
+        return 0;
+    }
+#else
+    if (avx2) throw std::runtime_error("AVX2/FMA kernel not compiled into this binary");
+#endif
+    (void)scalar_kernel();
+    const double elapsed_us = time_once(scalar_kernel);
+    auto output = scalar_kernel();
     std::ofstream file(output_path, std::ios::binary | std::ios::trunc);
-    if (!file)
-        throw std::runtime_error("cannot open RCC output file");
+    if (!file) throw std::runtime_error("cannot open RCC output file");
     file.write(reinterpret_cast<const char*>(output.data_ptr()),
                static_cast<std::streamsize>(output.size() * sizeof(T)));
-    if (!file)
-        throw std::runtime_error("cannot write RCC output file");
-
+    if (!file) throw std::runtime_error("cannot write RCC output file");
     std::cout << std::setprecision(12)
-              << "{\"dtype\":\""
-              << (sizeof(T) == 4 ? "float32" : "float64")
-              << "\",\"m\":" << m << ",\"k\":" << k
-              << ",\"n\":" << n
-              << ",\"rows8_register_us\":" << elapsed_us
-              << ",\"input_generation_timed\":false"
-              << ",\"output_allocation_timed\":true"
-              << ",\"output_serialization_timed\":false}\n";
+              << "{\"dtype\":\"" << (sizeof(T) == 4 ? "float32" : "float64")
+              << "\",\"m\":" << m << ",\"k\":" << k << ",\"n\":" << n
+              << ",\"kernel\":\"rows8_register\",\"elapsed_us\":" << elapsed_us
+              << ",\"output_allocation_timed\":true}\n";
     return 0;
 }
 
 int run_numpy_compatible(int argc, char** argv) {
     if (argc != 7) {
         std::cerr << "usage: benchmark_matmul_strategy_selector "
-                     "--numpy-compatible f32|f64 M K N output.bin\n";
+                     "--numpy-compatible[-avx2] f32|f64 M K N output.bin\n";
         return 2;
     }
+    const bool avx2 = std::string(argv[1]) == "--numpy-compatible-avx2";
     const std::string dtype = argv[2];
     const auto m = static_cast<std::size_t>(std::stoull(argv[3]));
     const auto k = static_cast<std::size_t>(std::stoull(argv[4]));
     const auto n = static_cast<std::size_t>(std::stoull(argv[5]));
     if (dtype == "f32")
-        return run_numpy_compatible_case<float>(m, k, n, argv[6]);
+        return run_numpy_compatible_case<float>(m, k, n, argv[6], avx2);
     if (dtype == "f64")
-        return run_numpy_compatible_case<double>(m, k, n, argv[6]);
+        return run_numpy_compatible_case<double>(m, k, n, argv[6], avx2);
     std::cerr << "dtype must be f32 or f64\n";
     return 2;
 }
@@ -591,7 +648,8 @@ int run_numpy_compatible(int argc, char** argv) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc >= 2 && std::string(argv[1]) == "--numpy-compatible")
+    if (argc >= 2 && (std::string(argv[1]) == "--numpy-compatible" ||
+                      std::string(argv[1]) == "--numpy-compatible-avx2"))
         return run_numpy_compatible(argc, argv);
     const bool large_only = argc == 2 && std::string(argv[1]) == "--large-only";
     if (argc > 2 || (argc == 2 && !large_only)) {
