@@ -24,3 +24,12 @@ strides remain unsupported; this change does not broaden view semantics.
 This is a structural optimization, not a performance claim. Validate it with
 the full Release and ASan/UBSan suites, then measure contiguous, broadcast,
 transposed, stepped, and offset views on the target CPU.
+Before traversal, the plan also removes singleton dimensions and coalesces
+adjacent axes when every operand satisfies the affine-contiguity condition
+`outer_stride == inner_stride * inner_extent` (or both strides are zero for
+a broadcast operand). The merged axis uses the inner stride and the sum of
+the two prevalidated rewind distances. This preserves the exact row-major
+logical visit order while reducing coordinate state and carry work. For
+example, two contiguous operands with shape `(2, 3, 4)` need one traversal
+axis instead of three; when one operand broadcasts across the first axis,
+the inner `(3, 4)` axes can still be collapsed safely.
