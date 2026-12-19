@@ -12,7 +12,7 @@ target="$("${CXX}" -dumpmachine)"
 [[ "${target}" =~ (x86_64|amd64) ]] || { echo "Expected x86-64 compiler target, got: ${target}" >&2; exit 1; }
 
 mkdir -p "${OUT}"
-echo "Compiler: $(" ${CXX}" --version | head -n 1)"
+echo "Compiler: $("${CXX}" --version | head -n 1)"
 echo "Target: ${target}"
 echo "Probe: ${SOURCE}"
 echo "Both profiles enable AVX2/FMA; generic vs native changes tuning/available native features."
