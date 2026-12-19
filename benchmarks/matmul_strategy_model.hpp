@@ -5,6 +5,20 @@
 
 namespace rcc_bench {
 
+inline constexpr std::uint64_t saturated_add(
+    std::uint64_t a, std::uint64_t b
+) noexcept {
+    const auto maximum = UINT64_MAX;
+    return b > maximum - a ? maximum : a + b;
+}
+
+inline constexpr std::uint64_t saturated_multiply(
+    std::uint64_t a, std::uint64_t b
+) noexcept {
+    const auto maximum = UINT64_MAX;
+    return (a != 0 && b > maximum / a) ? maximum : a * b;
+}
+
 // Benchmark-only analytical model. It has no global state, heap use, I/O,
 // timers, calibration, or hardware probing. The caller supplies dimensions
 // and element size already known by the matmul setup path.
@@ -32,25 +46,28 @@ inline constexpr std::uint64_t estimate_transposed_rhs(
     if (m == 0 || n == 0 || k == 0 || element_bytes == 0 || rows == 0)
         return 0;
 
-    const std::uint64_t outputs =
-        static_cast<std::uint64_t>(m) * static_cast<std::uint64_t>(n);
-    const std::uint64_t products =
-        outputs * static_cast<std::uint64_t>(k);
+    const std::uint64_t outputs = saturated_multiply(
+        static_cast<std::uint64_t>(m), static_cast<std::uint64_t>(n));
+    const std::uint64_t products = saturated_multiply(
+        outputs, static_cast<std::uint64_t>(k));
     const std::uint64_t row_tiles =
-        (static_cast<std::uint64_t>(m) + rows - 1) / rows;
+        static_cast<std::uint64_t>(m) / rows +
+        (static_cast<std::uint64_t>(m) % rows != 0 ? 1 : 0);
 
     // A loads and arithmetic are unchanged. RHS scalar loads fall by the
     // row-tile factor. Penalty approximates extra live accumulators/loop work.
-    const std::uint64_t a_and_compute = products * 2;
-    const std::uint64_t rhs_loads =
-        row_tiles * static_cast<std::uint64_t>(n) *
-        static_cast<std::uint64_t>(k);
-    const std::uint64_t register_penalty =
-        products * static_cast<std::uint64_t>(rows - 1) / 16;
+    const std::uint64_t a_and_compute = saturated_multiply(products, 2);
+    const std::uint64_t rhs_loads = saturated_multiply(
+        saturated_multiply(row_tiles, static_cast<std::uint64_t>(n)),
+        static_cast<std::uint64_t>(k));
+    const std::uint64_t register_penalty = saturated_multiply(
+        products, static_cast<std::uint64_t>(rows - 1)) / 16;
     const std::uint64_t byte_weight =
         static_cast<std::uint64_t>(element_bytes);
-    return a_and_compute + rhs_loads * byte_weight +
-           register_penalty * byte_weight;
+    return saturated_add(
+        a_and_compute,
+        saturated_add(saturated_multiply(rhs_loads, byte_weight),
+                      saturated_multiply(register_penalty, byte_weight)));
 }
 
 inline constexpr StrategyEstimate select_transposed_rhs_strategy(
