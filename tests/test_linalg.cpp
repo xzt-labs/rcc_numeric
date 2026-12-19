@@ -121,6 +121,44 @@ int main() {
     assert(min(offset_row, 1).at({0}) == 4.0f);
     assert(max(offset_row, 1).at({0}) == 6.0f);
 
+    // Stepped views exercise non-unit strides on both the reduced axis
+    // and the output-slice traversal.
+    const auto stepped_columns = a.slice(1, 0, 3, 2);
+    assert(stepped_columns.shape() == std::vector<std::size_t>({2, 2}));
+    assert(sum(stepped_columns).at({}) == 14.0f);
+    assert(std::abs(mean(stepped_columns).at({}) - 3.5f) < 1e-6f);
+    assert(std::abs(variance(stepped_columns).at({}) - 3.25f) < 1e-6f);
+    assert(std::abs(stddev(stepped_columns).at({}) - std::sqrt(3.25f)) < 1e-6f);
+    assert(min(stepped_columns).at({}) == 1.0f);
+    assert(max(stepped_columns).at({}) == 6.0f);
+    const auto stepped_row_sums = sum(stepped_columns, 1);
+    assert(stepped_row_sums.at({0}) == 4.0f);
+    assert(stepped_row_sums.at({1}) == 10.0f);
+    const auto stepped_column_sums = sum(stepped_columns, 0);
+    assert(stepped_column_sums.at({0}) == 5.0f);
+    assert(stepped_column_sums.at({1}) == 9.0f);
+    const auto stepped_row_variances = variance(stepped_columns, 1);
+    assert(stepped_row_variances.at({0}) == 1.0f);
+    assert(stepped_row_variances.at({1}) == 1.0f);
+    const auto stepped_column_stddevs = stddev(stepped_columns, 0);
+    assert(stepped_column_stddevs.at({0}) == 1.5f);
+    assert(stepped_column_stddevs.at({1}) == 1.5f);
+    const auto stepped_min = min(stepped_columns, 1);
+    const auto stepped_max = max(stepped_columns, 1);
+    assert(stepped_min.at({0}) == 1.0f);
+    assert(stepped_min.at({1}) == 4.0f);
+    assert(stepped_max.at({0}) == 3.0f);
+    assert(stepped_max.at({1}) == 6.0f);
+
+    // Combine a non-zero storage offset with a non-unit reduction stride.
+    const auto offset_stepped = a.slice(0, 1, 2).slice(1, 0, 3, 2);
+    assert(sum(offset_stepped, 1).at({0}) == 10.0f);
+    assert(mean(offset_stepped, 1).at({0}) == 5.0f);
+    assert(variance(offset_stepped, 1).at({0}) == 1.0f);
+    assert(stddev(offset_stepped, 1).at({0}) == 1.0f);
+    assert(min(offset_stepped, 1).at({0}) == 4.0f);
+    assert(max(offset_stepped, 1).at({0}) == 6.0f);
+
     // Escalares y tensores vacios.
     Tensor<double> scalar({}, {4.5});
     assert(sum(scalar).at({}) == 4.5);
