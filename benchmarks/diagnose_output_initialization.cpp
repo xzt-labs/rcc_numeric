@@ -116,7 +116,7 @@ int main() {
     constexpr std::size_t rows = 16384;
     constexpr std::size_t columns = 256;
     std::cout << "dtype,elements,tensor_alloc_us,vector_alloc_us,"
-                 "preallocated_kernel_us,full_add_us\n";
+                 "raw_uninitialized_alloc_us,preallocated_kernel_us,full_add_us\n";
     run<float>("float32", rows, columns);
     run<double>("float64", rows, columns);
     return 0;
