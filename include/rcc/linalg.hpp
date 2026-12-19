@@ -1,8 +1,12 @@
 #pragma once
 
 #include "operations.hpp"
+#include "detail/iteration_plan.hpp"
+#include "detail/tensor_access.hpp"
+#include "detail/tensor_layout.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -22,6 +26,81 @@ template<typename T>
 using sum_dtype_t = std::conditional_t<
     std::is_integral_v<T>, std::int64_t, T
 >;
+
+namespace detail {
+
+// Traverse logical tensor order without reconstructing an index vector for
+// every element. Contiguous tensors use a direct pointer walk; views use the
+// already validated stride iterator.
+template<typename T, typename Function>
+void for_each_logical_value(const Tensor<T>& input, Function&& function) {
+    const std::size_t count = input.size();
+    if (count == 0) return;
+
+    auto&& visit = function;
+    if (input.is_contiguous()) {
+        const T* data = input.data_ptr();
+        for (std::size_t i = 0; i < count; ++i)
+            visit(data[i]);
+        return;
+    }
+
+    const auto& layout = TensorAccess<T>::layout(input);
+    const auto plan = IterationPlan<1>::make(
+        input.shape(),
+        std::array<IterationOperand, 1>{{
+            {&layout, sizeof(T), TensorAccess<T>::storage_size(input)}
+        }}
+    );
+    const T* storage = TensorAccess<T>::storage_data(input);
+    plan.for_each([&](std::size_t, const auto& offsets) {
+        visit(storage[static_cast<std::size_t>(offsets[0])]);
+    });
+}
+
+// Prepare one base storage offset per output slice. The reduction axis
+// is removed from a temporary layout, so each slice can walk its reduction
+// stride directly without rebuilding input index vectors.
+template<typename T, typename Function>
+void for_each_reduction_slice(
+    const Tensor<T>& input,
+    std::size_t axis,
+    std::size_t reduction_size,
+    Function&& function
+) {
+    if (reduction_size == 0 || input.size() == 0) return;
+
+    const auto& layout = TensorAccess<T>::layout(input);
+    auto output_shape = layout.shape();
+    output_shape.erase(
+        output_shape.begin() + static_cast<std::ptrdiff_t>(axis)
+    );
+    auto output_strides = layout.strides();
+    output_strides.erase(
+        output_strides.begin() + static_cast<std::ptrdiff_t>(axis)
+    );
+
+    const TensorLayout reduced_layout(
+        output_shape, std::move(output_strides), layout.offset()
+    );
+    const auto plan = IterationPlan<1>::make(
+        output_shape,
+        std::array<IterationOperand, 1>{{
+            {&reduced_layout, sizeof(T), TensorAccess<T>::storage_size(input)}
+        }}
+    );
+    const auto reduction_stride =
+        layout.strides()[axis] / static_cast<std::ptrdiff_t>(sizeof(T));
+    const T* storage = TensorAccess<T>::storage_data(input);
+    auto&& visit = function;
+
+    plan.for_each([&](std::size_t flat, const auto& offsets) {
+        visit(flat, static_cast<std::size_t>(offsets[0]),
+              reduction_stride, storage);
+    });
+}
+
+} // namespace detail
 
 inline std::size_t normalize_reduction_axis(
     std::ptrdiff_t axis,
@@ -47,10 +126,9 @@ Tensor<sum_dtype_t<T>> sum(const Tensor<T>& input) {
     using Out = sum_dtype_t<T>;
     Tensor<Out> result({});
     Out total = Out{0};
-    for (std::size_t i = 0; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        total = checked_add_value(total, static_cast<Out>(input.at(index)));
-    }
+    detail::for_each_logical_value(input, [&](T value) {
+        total = checked_add_value(total, static_cast<Out>(value));
+    });
     result.at({}) = total;
     return result;
 }
@@ -72,24 +150,22 @@ Tensor<sum_dtype_t<T>> sum(
     output_shape.erase(output_shape.begin() + static_cast<std::ptrdiff_t>(selected));
     Tensor<Out> result(output_shape);
 
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        auto output_index = unravel_index(i, output_shape);
-        std::vector<std::size_t> input_index;
-        input_index.reserve(input.dimensions());
-        for (std::size_t d = 0, o = 0; d < input.dimensions(); ++d) {
-            if (d == selected) input_index.push_back(0);
-            else input_index.push_back(output_index[o++]);
+    Out* output_data = result.data_ptr();
+    detail::for_each_reduction_slice(
+        input, selected, reduction_size,
+        [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
+            const T* storage) {
+            Out total = Out{0};
+            for (std::size_t k = 0; k < reduction_size; ++k) {
+                const auto offset = base +
+                    static_cast<std::size_t>(stride) * k;
+                total = checked_add_value(
+                    total, static_cast<Out>(storage[offset])
+                );
+            }
+            output_data[flat] = total;
         }
-
-        Out total = Out{0};
-        for (std::size_t k = 0; k < reduction_size; ++k) {
-            input_index[selected] = k;
-            total = checked_add_value(
-                total, static_cast<Out>(input.at(input_index))
-            );
-        }
-        result.at(output_index) = total;
-    }
+    );
     return result;
 }
 
@@ -129,10 +205,9 @@ Tensor<reduction_dtype_t<T>> mean(const Tensor<T>& input) {
         throw std::domain_error("mean de un tensor vacio no definido");
     std::vector<Out> values;
     values.reserve(input.size());
-    for (std::size_t i = 0; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        values.push_back(static_cast<Out>(input.at(index)));
-    }
+    detail::for_each_logical_value(input, [&](T value) {
+        values.push_back(static_cast<Out>(value));
+    });
     Tensor<Out> result({});
     result.at({}) = stable_mean_values(values);
     return result;
@@ -158,21 +233,20 @@ Tensor<reduction_dtype_t<T>> mean(
     Tensor<Out> result(output_shape);
     std::vector<Out> values;
     values.reserve(reduction_size);
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        const auto output_index = unravel_index(i, output_shape);
-        std::vector<std::size_t> input_index;
-        input_index.reserve(input.dimensions());
-        for (std::size_t d = 0, o = 0; d < input.dimensions(); ++d) {
-            if (d == selected) input_index.push_back(0);
-            else input_index.push_back(output_index[o++]);
+    Out* output_data = result.data_ptr();
+    detail::for_each_reduction_slice(
+        input, selected, reduction_size,
+        [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
+            const T* storage) {
+            values.clear();
+            for (std::size_t k = 0; k < reduction_size; ++k) {
+                const auto offset = base +
+                    static_cast<std::size_t>(stride) * k;
+                values.push_back(static_cast<Out>(storage[offset]));
+            }
+            output_data[flat] = stable_mean_values(values);
         }
-        values.clear();
-        for (std::size_t k = 0; k < reduction_size; ++k) {
-            input_index[selected] = k;
-            values.push_back(static_cast<Out>(input.at(input_index)));
-        }
-        result.at(output_index) = stable_mean_values(values);
-    }
+    );
     return result;
 }
 
@@ -221,10 +295,9 @@ Tensor<reduction_dtype_t<T>> variance(const Tensor<T>& input) {
         throw std::domain_error("variance de un tensor vacio no definida");
     std::vector<Out> values;
     values.reserve(input.size());
-    for (std::size_t i = 0; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        values.push_back(static_cast<Out>(input.at(index)));
-    }
+    detail::for_each_logical_value(input, [&](T value) {
+        values.push_back(static_cast<Out>(value));
+    });
     Tensor<Out> result({});
     result.at({}) = stable_variance_stddev(values).first;
     return result;
@@ -250,21 +323,20 @@ Tensor<reduction_dtype_t<T>> variance(
     Tensor<Out> result(output_shape);
     std::vector<Out> values;
     values.reserve(reduction_size);
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        const auto output_index = unravel_index(i, output_shape);
-        std::vector<std::size_t> input_index;
-        input_index.reserve(input.dimensions());
-        for (std::size_t d = 0, o = 0; d < input.dimensions(); ++d) {
-            if (d == selected) input_index.push_back(0);
-            else input_index.push_back(output_index[o++]);
+    Out* output_data = result.data_ptr();
+    detail::for_each_reduction_slice(
+        input, selected, reduction_size,
+        [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
+            const T* storage) {
+            values.clear();
+            for (std::size_t k = 0; k < reduction_size; ++k) {
+                const auto offset = base +
+                    static_cast<std::size_t>(stride) * k;
+                values.push_back(static_cast<Out>(storage[offset]));
+            }
+            output_data[flat] = stable_variance_stddev(values).first;
         }
-        values.clear();
-        for (std::size_t k = 0; k < reduction_size; ++k) {
-            input_index[selected] = k;
-            values.push_back(static_cast<Out>(input.at(input_index)));
-        }
-        result.at(output_index) = stable_variance_stddev(values).first;
-    }
+    );
     return result;
 }
 
@@ -275,10 +347,9 @@ auto stddev(const Tensor<T>& input) {
         throw std::domain_error("stddev de un tensor vacio no definida");
     std::vector<Out> values;
     values.reserve(input.size());
-    for (std::size_t i = 0; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        values.push_back(static_cast<Out>(input.at(index)));
-    }
+    detail::for_each_logical_value(input, [&](T value) {
+        values.push_back(static_cast<Out>(value));
+    });
     Tensor<Out> result({});
     result.at({}) = stable_variance_stddev(values).second;
     return result;
@@ -301,21 +372,20 @@ auto stddev(const Tensor<T>& input, std::ptrdiff_t axis) {
     Tensor<Out> result(output_shape);
     std::vector<Out> values;
     values.reserve(reduction_size);
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        const auto output_index = unravel_index(i, output_shape);
-        std::vector<std::size_t> input_index;
-        input_index.reserve(input.dimensions());
-        for (std::size_t d = 0, o = 0; d < input.dimensions(); ++d) {
-            if (d == selected) input_index.push_back(0);
-            else input_index.push_back(output_index[o++]);
+    Out* output_data = result.data_ptr();
+    detail::for_each_reduction_slice(
+        input, selected, reduction_size,
+        [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
+            const T* storage) {
+            values.clear();
+            for (std::size_t k = 0; k < reduction_size; ++k) {
+                const auto offset = base +
+                    static_cast<std::size_t>(stride) * k;
+                values.push_back(static_cast<Out>(storage[offset]));
+            }
+            output_data[flat] = stable_variance_stddev(values).second;
         }
-        values.clear();
-        for (std::size_t k = 0; k < reduction_size; ++k) {
-            input_index[selected] = k;
-            values.push_back(static_cast<Out>(input.at(input_index)));
-        }
-        result.at(output_index) = stable_variance_stddev(values).second;
-    }
+    );
     return result;
 }
 
@@ -342,11 +412,16 @@ Tensor<T> min(const Tensor<T>& input) {
     if (input.size() == 0)
         throw std::domain_error("min de un tensor vacio no definido");
     Tensor<T> result({});
-    T value = input.at(unravel_index(0, input.shape()));
-    for (std::size_t i = 1; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        value = reduction_min_value(value, input.at(index));
-    }
+    T value{};
+    bool first = true;
+    detail::for_each_logical_value(input, [&](T current) {
+        if (first) {
+            value = current;
+            first = false;
+        } else {
+            value = reduction_min_value(value, current);
+        }
+    });
     result.at({}) = value;
     return result;
 }
@@ -356,11 +431,16 @@ Tensor<T> max(const Tensor<T>& input) {
     if (input.size() == 0)
         throw std::domain_error("max de un tensor vacio no definido");
     Tensor<T> result({});
-    T value = input.at(unravel_index(0, input.shape()));
-    for (std::size_t i = 1; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        value = reduction_max_value(value, input.at(index));
-    }
+    T value{};
+    bool first = true;
+    detail::for_each_logical_value(input, [&](T current) {
+        if (first) {
+            value = current;
+            first = false;
+        } else {
+            value = reduction_max_value(value, current);
+        }
+    });
     result.at({}) = value;
     return result;
 }
@@ -386,22 +466,20 @@ Tensor<T> reduce_extreme(
     );
     Tensor<T> result(output_shape);
 
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        const auto output_index = unravel_index(i, output_shape);
-        std::vector<std::size_t> input_index;
-        input_index.reserve(input.dimensions());
-        for (std::size_t d = 0, o = 0; d < input.dimensions(); ++d) {
-            if (d == selected) input_index.push_back(0);
-            else input_index.push_back(output_index[o++]);
+    T* output_data = result.data_ptr();
+    detail::for_each_reduction_slice(
+        input, selected, reduction_size,
+        [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
+            const T* storage) {
+            T value = storage[base];
+            for (std::size_t k = 1; k < reduction_size; ++k) {
+                const auto offset = base +
+                    static_cast<std::size_t>(stride) * k;
+                value = compare(value, storage[offset]);
+            }
+            output_data[flat] = value;
         }
-
-        T value = input.at(input_index);
-        for (std::size_t k = 1; k < reduction_size; ++k) {
-            input_index[selected] = k;
-            value = compare(value, input.at(input_index));
-        }
-        result.at(output_index) = value;
-    }
+    );
     return result;
 }
 
