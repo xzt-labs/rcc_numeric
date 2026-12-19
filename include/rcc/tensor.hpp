@@ -173,11 +173,10 @@ private:
         std::ptrdiff_t offset,
         UninitializedStorageTag
     )
-        : storage_(std::move(storage)),
-          layout_(std::move(shape), std::move(strides), offset) {
-        if (!storage_)
-            throw std::invalid_argument("Almacenamiento nulo");
-    }
+        : Tensor(
+              std::move(storage), std::move(shape),
+              std::move(strides), offset
+          ) {}
 
     Tensor(
         Storage<T> storage,
