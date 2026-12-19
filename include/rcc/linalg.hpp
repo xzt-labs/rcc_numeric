@@ -464,11 +464,17 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
     if (!right_vector) output_shape.push_back(n);
     Tensor<Out> result(output_shape);
 
-    // Fast row-major path for the common 2D case.
+    // Fast row-major path for the common 2D case. A Fortran-contiguous
+    // RHS (for example, a transpose view) is materialized once into row-major
+    // storage instead of falling through to the generic index-vector path,
+    // which constructs coordinate vectors for every multiply-accumulate.
     if (left_rank == 2 && right_rank == 2 &&
-        left.is_contiguous() && right.is_contiguous()) {
+        left.is_contiguous() &&
+        (right.is_contiguous() || right.is_fortran_contiguous())) {
+        const Tensor<B> right_contiguous =
+            right.is_contiguous() ? right : right.contiguous();
         const A* left_data = left.data_ptr();
-        const B* right_data = right.data_ptr();
+        const B* right_data = right_contiguous.data_ptr();
         Out* output_data = result.data_ptr();
         for (std::size_t i = 0; i < m; ++i) {
             for (std::size_t p = 0; p < k; ++p) {
