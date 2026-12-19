@@ -285,7 +285,7 @@ int run(
         << ",\"profile_pack_a_us\":" << g_profile.pack_a_us
         << ",\"profile_pack_b_us\":" << g_profile.pack_b_us
         << ",\"profile_microkernel_us\":" << g_profile.microkernel_us
-        << ",\"profile_fringe_us\":" << g_profile.fringe_us << "}\\n";
+        << ",\"profile_fringe_us\":" << g_profile.fringe_us << "}\n";
 
     std::ofstream file(output_path, std::ios::binary | std::ios::trunc);
     if (!file) throw std::runtime_error("cannot open output file");
@@ -315,7 +315,7 @@ int main(int argc, char** argv) {
     try {
         if (argc != 7) {
             std::cerr << "usage: benchmark_matmul_haswell_blas_style "
-                         "baseline|blas_style f32|f64 M K N output.bin\n";
+                         "baseline|blas_style|profile f32|f64 M K N output.bin\n";
             return 2;
         }
         const std::string mode = argv[1];
