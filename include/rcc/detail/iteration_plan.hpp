@@ -209,6 +209,8 @@ private:
                 operand.rewinds[outer] = checked_add(
                     operand.rewinds[outer], operand.rewinds[inner]
                 );
+                // A flattened coordinate advances at the inner-axis stride.
+                operand.strides[outer] = operand.strides[inner];
                 operand.strides.erase(
                     operand.strides.begin() +
                     static_cast<std::ptrdiff_t>(inner)
