@@ -138,6 +138,13 @@ if(RCC_BUILD_BENCHMARKS)
     target_compile_options(benchmark_matmul_haswell_packed PRIVATE
         -O3 -march=haswell -mavx2 -mfma -Wall -Wextra -Wpedantic)
 
+    # Haswell BLAS-style packed macro-kernel experiment; benchmark-only.
+    add_executable(benchmark_matmul_haswell_blas_style
+        benchmarks/benchmark_matmul_haswell_blas_style.cpp)
+    target_link_libraries(benchmark_matmul_haswell_blas_style PRIVATE rcc::numeric)
+    target_compile_options(benchmark_matmul_haswell_blas_style PRIVATE
+        -O3 -march=haswell -mavx2 -mfma -Wall -Wextra -Wpedantic)
+
 endif()
 
 include(GNUInstallDirs)
