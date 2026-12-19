@@ -14,14 +14,15 @@ tile and reusing it across those rows.
 The prototype compares:
 - production `rcc::matmul`;
 - a direct transposed-RHS reference;
-- row tiles of 2, 4, 6, and 8 output rows;
-- `rows8_register`: the unified eight-row candidate, combining named scalar accumulators, pointer advancement, and a separate scalar tail;
+- row tiles of 2, 4, and 6 output rows;
+- `rows8_split_tail`: eight-row full tiles using `std::array<T, 8>` accumulators, followed by a separate scalar tail;
+- `rows8_register`: eight-row full tiles using eight named scalar accumulators and advancing pointers, followed by a separate scalar tail;
 - a selector-driven choice among those candidates.
 
 Each candidate writes the same output shape, uses uninitialized output storage
 only because every output is overwritten, allocates no packing buffer, starts
 no threads, and preserves ascending reduction-index accumulation per output.
-The unified rows8 candidate preserves the same multiply-then-add sequence for each output; no FMA, reassociation, fast-math, or split reduction is introduced. Its full-tile loop uses eight named accumulators and advancing pointers, while a separate scalar tail handles remaining rows.
+The two eight-row candidates preserve the same multiply-then-add sequence for each output; no FMA, reassociation, fast-math, or split reduction is introduced. Both use a separate scalar tail for remaining rows. `rows8_split_tail` uses a fixed-size accumulator array in full tiles; `rows8_register` uses eight named scalar accumulators and advancing pointers.
 
 ## First model (simulation only)
 
