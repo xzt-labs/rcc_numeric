@@ -230,7 +230,7 @@ Tensor<Out> binary_op_as(
 
     Tensor<Out> result = preserve_fortran_order
         ? detail::TensorAccess<Out>::make_fortran_contiguous(output_shape)
-        : Tensor<Out>(output_shape);
+        : detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
     const std::size_t output_size = result.size();
 
     // Same-layout contiguous inputs use a single linear pass.
@@ -324,7 +324,7 @@ Tensor<Out> scalar_op_as(
 
     Tensor<Out> result = preserve_fortran_order
         ? detail::TensorAccess<Out>::make_fortran_contiguous(tensor.shape())
-        : Tensor<Out>(tensor.shape());
+        : detail::TensorAccess<Out>::make_uninitialized_contiguous(tensor.shape());
     if (element_count == 0) return result;
 
     if (tensor.is_contiguous() || preserve_fortran_order) {
@@ -409,7 +409,7 @@ auto unary_op(const Tensor<T>& input, Op operation)
 
     Tensor<Out> result = preserve_fortran_order
         ? detail::TensorAccess<Out>::make_fortran_contiguous(input.shape())
-        : Tensor<Out>(input.shape());
+        : detail::TensorAccess<Out>::make_uninitialized_contiguous(input.shape());
     if (element_count == 0) return result;
 
     // C- and Fortran-contiguous inputs are traversed in their physical order.

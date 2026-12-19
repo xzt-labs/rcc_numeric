@@ -211,6 +211,8 @@ int main() {
 
     Tensor<float> normal({2, 3});
     assert(normal.strides() == std::vector<std::ptrdiff_t>({12, 4}));
+    for (std::size_t i = 0; i < normal.size(); ++i)
+        assert(normal.data_ptr()[i] == 0.0f);
 
     // 8. fill() sobre una vista vacia al final del almacenamiento.
     Tensor<float> source({3}, std::vector<float>{10, 20, 30});

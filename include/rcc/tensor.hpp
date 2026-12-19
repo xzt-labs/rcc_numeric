@@ -157,6 +157,27 @@ private:
     Storage<T> storage_;
     detail::TensorLayout layout_;
 
+    struct UninitializedStorageTag {};
+
+    Tensor(
+        std::vector<std::size_t> shape,
+        UninitializedStorageTag
+    )
+        : storage_(Storage<T>::allocate(checked_element_count(shape))),
+          layout_(std::move(shape), sizeof(T)) {}
+
+    Tensor(
+        Storage<T> storage,
+        std::vector<std::size_t> shape,
+        std::vector<std::ptrdiff_t> strides,
+        std::ptrdiff_t offset,
+        UninitializedStorageTag
+    )
+        : Tensor(
+              std::move(storage), std::move(shape),
+              std::move(strides), offset
+          ) {}
+
     Tensor(
         Storage<T> storage,
         std::vector<std::size_t> shape,
@@ -224,16 +245,17 @@ private:
 
 public:
     explicit Tensor(std::vector<std::size_t> shape)
-        : storage_(std::make_shared<std::vector<T>>(
-              checked_element_count(shape))),
-          layout_(std::move(shape), sizeof(T)) {}
+        : storage_(Storage<T>::allocate(checked_element_count(shape))),
+          layout_(std::move(shape), sizeof(T)) {
+        std::fill_n(storage_->data(), size(), T{});
+    }
 
     Tensor(
         std::vector<std::size_t> shape,
         std::vector<T> values
     )
-        : storage_(std::make_shared<std::vector<T>>(
-              std::move(values))),
+        : storage_(std::make_shared<StorageVector<T>>(
+              values.begin(), values.end())),
           layout_(std::move(shape), sizeof(T)) {
 
         if (storage_->size() != checked_element_count(layout_.shape()))
