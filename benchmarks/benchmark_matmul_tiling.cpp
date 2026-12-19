@@ -7,7 +7,7 @@
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
-#include <string>
+#include <string>\n#include <utility>
 #include <vector>
 
 namespace {
@@ -144,13 +144,13 @@ void run(std::size_t m, std::size_t k, std::size_t n,
               << ",\\"speedup\\":" << production_median / tiled_median
               << ",\\"production_checksum\\":" << production_checksum
               << ",\\"tiled_checksum\\":" << tiled_checksum
-              << ",\\"max_abs_error\\":" << max_abs_error << "}\\n";
+              << ",\\"max_abs_error\\":" << max_abs_error << "}\n";
 }
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc != 7) {
-        std::cerr << "usage: benchmark_matmul_tiling M K N TILE WARMUPS ROUNDS_REPS\\n";
+        std::cerr << "usage: benchmark_matmul_tiling M K N TILE WARMUPS ROUNDS\n";
         return 2;
     }
     try {
@@ -159,14 +159,14 @@ int main(int argc, char** argv) {
         const auto n = static_cast<std::size_t>(std::stoull(argv[3]));
         const auto tile = static_cast<std::size_t>(std::stoull(argv[4]));
         const int warmups = std::stoi(argv[5]);
-        const int rounds_repetitions = std::stoi(argv[6]);
+        const int rounds = std::stoi(argv[6]);
         if (m == 0 || k == 0 || n == 0 || tile == 0 ||
             warmups < 1 || rounds_repetitions < 3)
-            throw std::invalid_argument("all dimensions/tile must be positive; warmups >= 1; rounds/repetitions >= 3");
+            throw std::invalid_argument("all dimensions/tile must be positive; warmups >= 1; rounds >= 3");
         run<float>(m, k, n, tile, warmups, rounds_repetitions, 3);
         run<double>(m, k, n, tile, warmups, rounds_repetitions, 3);
     } catch (const std::exception& error) {
-        std::cerr << "benchmark error: " << error.what() << '\\n';
+        std::cerr << "benchmark error: " << error.what() << '\n';
         return 1;
     }
     return 0;
