@@ -559,21 +559,21 @@ int run_numpy_compatible_case(std::size_t m, std::size_t k, std::size_t n,
         throw std::runtime_error("cannot write RCC output file");
 
     std::cout << std::setprecision(12)
-              << "{\\"dtype\\":\\""
+              << "{\"dtype\":\""
               << (sizeof(T) == 4 ? "float32" : "float64")
-              << "\\",\\"m\\":" << m << ",\\"k\\":" << k
-              << ",\\"n\\":" << n
-              << ",\\"rows8_register_us\\":" << elapsed_us
-              << ",\\"input_generation_timed\\":false"
-              << ",\\"output_allocation_timed\\":true"
-              << ",\\"output_serialization_timed\\":false}\\n";
+              << "\",\"m\":" << m << ",\"k\":" << k
+              << ",\"n\":" << n
+              << ",\"rows8_register_us\":" << elapsed_us
+              << ",\"input_generation_timed\":false"
+              << ",\"output_allocation_timed\":true"
+              << ",\"output_serialization_timed\":false}\n";
     return 0;
 }
 
 int run_numpy_compatible(int argc, char** argv) {
     if (argc != 7) {
         std::cerr << "usage: benchmark_matmul_strategy_selector "
-                     "--numpy-compatible f32|f64 M K N output.bin\\n";
+                     "--numpy-compatible f32|f64 M K N output.bin\n";
         return 2;
     }
     const std::string dtype = argv[2];
@@ -584,7 +584,7 @@ int run_numpy_compatible(int argc, char** argv) {
         return run_numpy_compatible_case<float>(m, k, n, argv[6]);
     if (dtype == "f64")
         return run_numpy_compatible_case<double>(m, k, n, argv[6]);
-    std::cerr << "dtype must be f32 or f64\\n";
+    std::cerr << "dtype must be f32 or f64\n";
     return 2;
 }
 
