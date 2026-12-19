@@ -317,6 +317,27 @@ int main() {
         accumulation_overflow_caught = true;
     }
     assert(accumulation_overflow_caught);
+    // A zero-length reduction dimension must still produce initialized zeros.
+    Tensor<float> empty_inner_left({2, 0});
+    Tensor<float> empty_inner_right({0, 3});
+    const auto empty_inner_product = matmul(
+        empty_inner_left, empty_inner_right
+    );
+    assert(empty_inner_product.shape() ==
+           std::vector<std::size_t>({2, 3}));
+    for (std::size_t i = 0; i < empty_inner_product.size(); ++i)
+        assert(empty_inner_product.data_ptr()[i] == 0.0f);
+
+    // The first product is combined with +0 exactly as in the previous
+    // zero-initialized output path, preserving IEEE signed-zero behavior.
+    Tensor<float> negative_zero_left({1, 1}, {-0.0f});
+    Tensor<float> positive_one({1, 1}, {1.0f});
+    const auto signed_zero_product = matmul(
+        negative_zero_left, positive_one
+    );
+    assert(signed_zero_product.at({0, 0}) == 0.0f);
+    assert(!std::signbit(signed_zero_product.at({0, 0})));
+
     // Vector/vector, vector/matrix and matrix/vector promotion.
     Tensor<float> vector({3}, {1, 2, 3});
     auto dot_product = matmul(vector, vector);
