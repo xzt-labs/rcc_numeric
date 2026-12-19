@@ -86,6 +86,10 @@ if(RCC_BUILD_BENCHMARKS)
     add_executable(benchmark_matmul benchmarks/benchmark_matmul.cpp)
     target_link_libraries(benchmark_matmul PRIVATE rcc::numeric)
     target_compile_options(benchmark_matmul PRIVATE -O3 -Wall -Wextra -Wpedantic)
+
+    add_executable(benchmark_linalg benchmarks/benchmark_linalg.cpp)
+    target_link_libraries(benchmark_linalg PRIVATE rcc::numeric)
+    target_compile_options(benchmark_linalg PRIVATE -O3 -Wall -Wextra -Wpedantic)
 endif()
 
 include(GNUInstallDirs)
