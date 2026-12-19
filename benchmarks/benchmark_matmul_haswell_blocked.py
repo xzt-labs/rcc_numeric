@@ -17,6 +17,7 @@ DTYPES = (("f32",np.float32),("f64",np.float64))
 # (MR, NR, BM, BN); (0,0) means one whole-matrix block.
 CONFIGS = (
     (2,2,0,0),
+    (2,2,16,16),
     (2,2,32,32),
     (2,2,64,64),
     (2,4,32,64),
@@ -67,7 +68,6 @@ def main():
                             samples[str(cfg)].append(run(args.binary,name,cfg,m,k,n,path))
                     results=[]
                     for cfg in CONFIGS:
-                        raw=np.fromfile(path,dtype=dtype)
                         # Validate each candidate independently after timing.
                         run(args.binary,name,cfg,m,k,n,path)
                         raw=np.fromfile(path,dtype=dtype)
@@ -81,14 +81,17 @@ def main():
                         results.append({"config":cfg,"median_us":med,
                                         "samples_us":samples[str(cfg)],
                                         "vs_numpy":None})
-                    t0=time.perf_counter_ns()
-                    numpy_result=a@b
-                    numpy_us=(time.perf_counter_ns()-t0)/1000
+                    numpy_samples=[]
+                    for _ in range(args.rounds):
+                        t0=time.perf_counter_ns()
+                        numpy_result=a@b
+                        numpy_samples.append((time.perf_counter_ns()-t0)/1000)
+                    numpy_us=statistics.median(numpy_samples)
                     for result in results:
                         result["vs_numpy"]=result["median_us"]/numpy_us
                     fastest=min(results,key=lambda x:x["median_us"])
                     print(json.dumps({"dtype":name,"shape":[m,k,n],
-                        "numpy_us":numpy_us,"fastest":fastest,
+                        "numpy_us":numpy_us,"numpy_samples_us":numpy_samples,"fastest":fastest,
                         "candidates":results}),flush=True)
                 finally:
                     pathlib.Path(path).unlink(missing_ok=True)
