@@ -145,6 +145,13 @@ if(RCC_BUILD_BENCHMARKS)
     target_compile_options(benchmark_matmul_haswell_blas_style PRIVATE
         -O3 -march=haswell -mavx2 -mfma -Wall -Wextra -Wpedantic)
 
+    add_executable(benchmark_matmul_haswell_stage_profile
+        benchmarks/benchmark_matmul_haswell_blas_style.cpp)
+    target_link_libraries(benchmark_matmul_haswell_stage_profile PRIVATE rcc::numeric)
+    target_compile_definitions(benchmark_matmul_haswell_stage_profile PRIVATE RCC_ENABLE_STAGE_PROFILE=1)
+    target_compile_options(benchmark_matmul_haswell_stage_profile PRIVATE
+        -O3 -march=haswell -mavx2 -mfma -Wall -Wextra -Wpedantic)
+
 endif()
 
 include(GNUInstallDirs)

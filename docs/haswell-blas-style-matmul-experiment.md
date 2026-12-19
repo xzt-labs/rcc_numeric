@@ -125,3 +125,48 @@ This remains an experiment. Do not integrate it into production unless:
    correct.
 
 NumPy is the external performance reference. Matching NumPy is not assumed.
+
+
+## Stage profiling and assembly inspection
+
+The separate `benchmark_matmul_haswell_stage_profile` target builds the same
+kernel with optional internal stage timers. Run it with mode `profile` for a
+single f32/f64 shape. It reports the end-to-end timed call on stdout and stage
+totals on stderr:
+
+- output allocation;
+- scratch allocation;
+- A-panel packing;
+- B-panel packing;
+- full-tile microkernel;
+- scalar fringe.
+
+The profile mode is diagnostic only: timer instrumentation adds overhead, so
+use the uninstrumented `blas_style` mode for performance comparisons. The
+stage values are accumulated only for the measured invocation; warmup counters
+are reset.
+
+Example:
+
+```bash
+/tmp/rcc-haswell-blas-style-build/benchmark_matmul_haswell_stage_profile \
+  profile f32 383 255 383 /tmp/rcc-profile-output.bin
+```
+
+For generated assembly, compile the benchmark with assembly output enabled or
+disassemble the optimized object:
+
+```bash
+objdump -d -C -Mintel \
+  /tmp/rcc-haswell-blas-style-build/CMakeFiles/benchmark_matmul_haswell_blas_style.dir/benchmarks/benchmark_matmul_haswell_blas_style.cpp.o \
+  > /tmp/rcc-haswell-blas-style.asm
+grep -nE 'microkernel_12x8|microkernel_12x4|ymm|vmov|vfmadd|rsp|rbp' \
+  /tmp/rcc-haswell-blas-style.asm | head -240
+```
+
+Inspect the hot loop for stack loads/stores involving accumulator values, not
+merely any use of the stack in function prologues or output handling. Confirm
+the compiler did not spill the intended vector accumulators. The source-level
+profile does not split output stores from the microkernel stores; those stores
+are included in the microkernel stage. Allocation and panel packing are timed
+separately.
