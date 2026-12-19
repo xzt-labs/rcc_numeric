@@ -262,7 +262,7 @@ void validate_edge_case(std::size_t m, std::size_t k, std::size_t n,
     check("rows2", row_blocked_transposed<T, 2>(left, right));
     check("rows4", row_blocked_transposed<T, 4>(left, right));
     check("rows6", row_blocked_transposed<T, 6>(left, right));
-    check("rows8", row_blocked_transposed<T, 8>(left, right));
+    check("rows8_split_tail", row_blocked_transposed<T, 8>(left, right));
     check("rows8_register", row_blocked_register_transposed(left, right));
 }
 
@@ -309,7 +309,7 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     auto rows2 = [&] { return row_blocked_transposed<T, 2>(left, right); };
     auto rows4 = [&] { return row_blocked_transposed<T, 4>(left, right); };
     auto rows6 = [&] { return row_blocked_transposed<T, 6>(left, right); };
-    auto rows8 = [&] { return row_blocked_transposed<T, 8>(left, right); };
+    auto rows8_split_tail = [&] { return row_blocked_transposed<T, 8>(left, right); };
     auto rows8_register = [&] { return row_blocked_register_transposed(left, right); };
     auto selected = [&]() {
         // Recompute exactly once per operation. This puts selector overhead
@@ -320,7 +320,7 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         case rcc_bench::TransposedRhsStrategy::rows2: return rows2();
         case rcc_bench::TransposedRhsStrategy::rows4: return rows4();
         case rcc_bench::TransposedRhsStrategy::rows6: return rows6();
-        case rcc_bench::TransposedRhsStrategy::rows8: return rows8();
+        case rcc_bench::TransposedRhsStrategy::rows8: return rows8_split_tail();
         default: return direct();
         }
     };
@@ -334,13 +334,14 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         (void)rows2();
         (void)rows4();
         (void)rows6();
-        (void)rows8();
+        (void)rows8_split_tail();
         (void)rows8_register();
         (void)selected();
     }
 
     std::vector<double> production_times, direct_times;
-    std::vector<double> r2_times, r4_times, r6_times, r8_times, register_times, selected_times;
+    std::vector<double> r2_times, r4_times, r6_times, split_tail_times, register_times, selected_times;
+    std::vector<double> paired_split_tail_times, paired_register_times;
     for (int round = 0; round < rounds; ++round) {
         for (int rep = 0; rep < repetitions; ++rep) {
             switch ((round + rep) % 8) {
@@ -348,8 +349,8 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
             case 1: direct_times.push_back(time_once(direct)); r2_times.push_back(time_once(rows2)); break;
             case 2: r2_times.push_back(time_once(rows2)); r4_times.push_back(time_once(rows4)); break;
             case 3: r4_times.push_back(time_once(rows4)); r6_times.push_back(time_once(rows6)); break;
-            case 4: r6_times.push_back(time_once(rows6)); r8_times.push_back(time_once(rows8)); break;
-            case 5: r8_times.push_back(time_once(rows8)); register_times.push_back(time_once(rows8_register)); break;
+            case 4: r6_times.push_back(time_once(rows6)); split_tail_times.push_back(time_once(rows8_split_tail)); break;
+            case 5: split_tail_times.push_back(time_once(rows8_split_tail)); register_times.push_back(time_once(rows8_register)); break;
             case 6: register_times.push_back(time_once(rows8_register)); selected_times.push_back(time_once(selected)); break;
             default: selected_times.push_back(time_once(selected)); production_times.push_back(time_once([&] { return rcc::matmul(left, right); })); break;
             }
@@ -359,7 +360,21 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     const auto result2 = rows2();
     const auto result4 = rows4();
     const auto result6 = rows6();
-    const auto result8 = rows8();
+    // Dedicated paired comparison: same inputs and allocation policy, with order alternated.
+    // Keep these samples separate from the broad candidate sweep.
+    for (int round = 0; round < 5; ++round) {
+        for (int rep = 0; rep < 9; ++rep) {
+            if ((round + rep) % 2 == 0) {
+                paired_split_tail_times.push_back(time_once(rows8_split_tail));
+                paired_register_times.push_back(time_once(rows8_register));
+            } else {
+                paired_register_times.push_back(time_once(rows8_register));
+                paired_split_tail_times.push_back(time_once(rows8_split_tail));
+            }
+        }
+    }
+
+    const auto result8 = rows8_split_tail();
     const auto register_result = rows8_register();
     const auto selected_result = selected();
     const double direct_error = max_error(reference, direct());
@@ -378,7 +393,9 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     const double r2_us = median(r2_times);
     const double r4_us = median(r4_times);
     const double r6_us = median(r6_times);
-    const double r8_us = median(r8_times);
+    const double split_tail_us = median(split_tail_times);
+    const double paired_split_tail_us = median(paired_split_tail_times);
+    const double paired_register_us = median(paired_register_times);
     const double register_us = median(register_times);
     const double selected_us = median(selected_times);
     const char* strategy =
@@ -397,7 +414,10 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         << ",\"rows2_us\":" << r2_us
         << ",\"rows4_us\":" << r4_us
         << ",\"rows6_us\":" << r6_us
-        << ",\"rows8_us\":" << r8_us
+        << ",\"rows8_split_tail_us\":" << split_tail_us
+        << ",\"paired_rows8_split_tail_us\":" << paired_split_tail_us
+        << ",\"paired_rows8_register_us\":" << paired_register_us
+        << ",\"paired_register_over_split_tail\":" << paired_register_us / paired_split_tail_us
         << ",\"rows8_register_us\":" << register_us
         << ",\"selected_us\":" << selected_us
         << ",\"selected_over_production\":" << selected_us / production_us
