@@ -3,6 +3,7 @@
 #include "operations.hpp"
 #include "detail/iteration_plan.hpp"
 #include "detail/tensor_access.hpp"
+#include "detail/tensor_layout.hpp"
 
 #include <algorithm>
 #include <array>
