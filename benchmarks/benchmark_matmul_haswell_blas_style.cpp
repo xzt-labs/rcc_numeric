@@ -273,6 +273,7 @@ int run(
     };
 
     (void)kernel();
+    g_profile = {};
     const auto start = clock_type::now();
     auto result = kernel();
     const auto stop = clock_type::now();
