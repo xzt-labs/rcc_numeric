@@ -48,7 +48,8 @@ Build with `RCC_BUILD_BENCHMARKS=ON`, then run:
 ```
 
 The benchmark reports selector nanoseconds per call separately from
-end-to-end operation timings. End-to-end timings include output allocation for
+end-to-end operation timings. The selected end-to-end path recomputes the
+selector once per matmul, so that decision cost is included in its timing. End-to-end timings include output allocation for
 both production and candidates. Candidate kernels use only a fixed-size
 stack accumulator array; no auxiliary heap buffer or matrix packing is used.
 
