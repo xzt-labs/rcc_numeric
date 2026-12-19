@@ -115,6 +115,14 @@ if(RCC_BUILD_BENCHMARKS)
     target_link_libraries(benchmark_matmul_haswell PRIVATE rcc::numeric)
     target_compile_definitions(benchmark_matmul_haswell PRIVATE RCC_BENCH_HASWELL=1)
     target_compile_options(benchmark_matmul_haswell PRIVATE -O3 -march=haswell -mavx2 -mfma -Wall -Wextra -Wpedantic)
+
+    # Haswell-only benchmark candidate; does not affect the portable library.
+    add_executable(benchmark_matmul_haswell_microkernel
+        benchmarks/benchmark_matmul_haswell_microkernel.cpp)
+    target_link_libraries(benchmark_matmul_haswell_microkernel PRIVATE rcc::numeric)
+    target_compile_options(benchmark_matmul_haswell_microkernel PRIVATE
+        -O3 -march=haswell -mavx2 -mfma -Wall -Wextra -Wpedantic)
+
 endif()
 
 include(GNUInstallDirs)
