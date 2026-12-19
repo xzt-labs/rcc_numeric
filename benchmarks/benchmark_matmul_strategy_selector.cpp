@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -171,13 +172,98 @@ rcc::Tensor<T> row_blocked_split_tail_transposed(const rcc::Tensor<T>& left, con
 }
 
 template <typename T>
+bool same_value(T lhs, T rhs) {
+    if (std::isnan(lhs) || std::isnan(rhs))
+        return std::isnan(lhs) && std::isnan(rhs);
+    if (std::isinf(lhs) || std::isinf(rhs))
+        return std::isinf(lhs) && std::isinf(rhs) &&
+               std::signbit(lhs) == std::signbit(rhs);
+    if (lhs != rhs)
+        return false;
+    // Signed zero is observable under IEEE-754 and must not be hidden.
+    return lhs != T{0} || std::signbit(lhs) == std::signbit(rhs);
+}
+
+template <typename T>
 double max_error(const rcc::Tensor<T>& lhs, const rcc::Tensor<T>& rhs) {
+    if (lhs.size() != rhs.size())
+        return std::numeric_limits<double>::infinity();
     double result = 0.0;
-    for (std::size_t i = 0; i < lhs.size(); ++i)
-        result = std::max(result, std::abs(
-            static_cast<double>(lhs.data_ptr()[i]) -
-            static_cast<double>(rhs.data_ptr()[i])));
+    for (std::size_t i = 0; i < lhs.size(); ++i) {
+        const T a = lhs.data_ptr()[i];
+        const T b = rhs.data_ptr()[i];
+        if (!same_value(a, b))
+            return std::numeric_limits<double>::infinity();
+        if (std::isfinite(a))
+            result = std::max(result, std::abs(
+                static_cast<double>(a) - static_cast<double>(b)));
+    }
     return result;
+}
+
+template <typename T>
+T edge_value(std::size_t index, unsigned pattern) {
+    const T inf = std::numeric_limits<T>::infinity();
+    const T nan = std::numeric_limits<T>::quiet_NaN();
+    const T denorm = std::numeric_limits<T>::denorm_min();
+    const T maximum = std::numeric_limits<T>::max();
+    const T minimum = std::numeric_limits<T>::min();
+    const T epsilon = std::numeric_limits<T>::epsilon();
+    if (pattern == 0) {
+        const T values[] = {
+            T{0}, -T{0}, denorm, -denorm, minimum, -minimum,
+            epsilon, -epsilon, T{1}, T{-1}, T{0.5}, T{-0.5}
+        };
+        return values[index % (sizeof(values) / sizeof(values[0]))];
+    }
+    if (pattern == 1) {
+        const T values[] = {
+            maximum, -maximum, maximum / T{4}, -maximum / T{4},
+            T{2}, T{-2}, T{0.25}, T{-0.25}
+        };
+        return values[index % (sizeof(values) / sizeof(values[0]))];
+    }
+    const T values[] = {
+        T{0}, -T{0}, inf, -inf, nan, T{1}, T{-1}, denorm, -denorm
+    };
+    return values[index % (sizeof(values) / sizeof(values[0]))];
+}
+
+template <typename T>
+void validate_edge_case(std::size_t m, std::size_t k, std::size_t n,
+                        unsigned pattern) {
+    std::vector<T> left_values(m * k);
+    std::vector<T> rhs_values(n * k);
+    for (std::size_t i = 0; i < left_values.size(); ++i)
+        left_values[i] = edge_value<T>(i + pattern, pattern);
+    for (std::size_t i = 0; i < rhs_values.size(); ++i)
+        rhs_values[i] = edge_value<T>(i * 3 + 1 + pattern, pattern);
+    const rcc::Tensor<T> left({m, k}, std::move(left_values));
+    const rcc::Tensor<T> rhs_storage({n, k}, std::move(rhs_values));
+    const auto right = rhs_storage.transpose();
+    const auto reference = rcc::matmul(left, right);
+    const auto check = [&](const char* name, const rcc::Tensor<T>& candidate) {
+        if (max_error(reference, candidate) != 0.0)
+            throw std::runtime_error(std::string("numerical edge mismatch: ") + name);
+    };
+    check("direct", direct_transposed(left, right));
+    check("rows2", row_blocked_transposed<T, 2>(left, right));
+    check("rows4", row_blocked_transposed<T, 4>(left, right));
+    check("rows6", row_blocked_transposed<T, 6>(left, right));
+    check("rows8", row_blocked_transposed<T, 8>(left, right));
+    check("rows8_register", row_blocked_register_transposed(left, right));
+    check("rows8_split_tail", row_blocked_split_tail_transposed(left, right));
+}
+
+template <typename T>
+void validate_numerical_edges() {
+    constexpr std::array<std::array<std::size_t, 3>, 6> shapes{{
+        {{1, 1, 1}}, {{7, 9, 5}}, {{9, 3, 11}},
+        {{15, 17, 7}}, {{17, 33, 9}}, {{33, 5, 17}}
+    }};
+    for (unsigned pattern = 0; pattern < 3; ++pattern)
+        for (const auto& shape : shapes)
+            validate_edge_case<T>(shape[0], shape[1], shape[2], pattern);
 }
 
 template <typename Function>
@@ -352,6 +438,9 @@ int main() {
     std::cout << "RCC simulated matmul strategy selector; timing includes output allocation; "
                  "no packing or auxiliary buffers\n";
     measure_selector_cost();
+    validate_numerical_edges<float>();
+    validate_numerical_edges<double>();
+    std::cout << "numerical_edge_cases=36_per_dtype; comparison=IEEE-aware_exact\\n";
     for (const auto& shape : {std::array<std::size_t, 3>{48, 64, 40},
                               std::array<std::size_t, 3>{96, 96, 80},
                               std::array<std::size_t, 3>{160, 160, 128},

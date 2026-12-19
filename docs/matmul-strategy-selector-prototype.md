@@ -51,6 +51,14 @@ Build with `RCC_BUILD_BENCHMARKS=ON`, then run:
 ./build-bench/benchmark_matmul_strategy_selector
 ```
 
+Before timing, the benchmark runs 18 numerical edge fixtures per dtype:
+six irregular/small shapes crossed with subnormal/near-zero, large-magnitude,
+and non-finite input patterns. The comparator treats paired NaNs as matching,
+requires infinities to have the same sign, distinguishes positive and negative
+zero, and requires exact equality for finite values. A mismatch aborts the run.
+This avoids the common false pass where `std::max` silently ignores a NaN
+difference.
+
 The benchmark uses two warmups and nine interleaved timing phases with seven
 repetitions per phase. It reports both new rows8 timings and their exact
 maximum errors alongside the existing candidates. Selector nanoseconds per
