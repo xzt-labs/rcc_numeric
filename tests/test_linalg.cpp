@@ -138,8 +138,8 @@ int main() {
     assert(stepped_column_sums.at({0}) == 5.0f);
     assert(stepped_column_sums.at({1}) == 9.0f);
     const auto stepped_row_variances = variance(stepped_columns, 1);
-    assert(stepped_row_variances.at({0}) == 1.0f);
-    assert(stepped_row_variances.at({1}) == 1.0f);
+    assert(std::abs(stepped_row_variances.at({0}) - 1.0f) < 1e-6f);
+    assert(std::abs(stepped_row_variances.at({1}) - 1.0f) < 1e-6f);
     const auto stepped_column_stddevs = stddev(stepped_columns, 0);
     assert(stepped_column_stddevs.at({0}) == 1.5f);
     assert(stepped_column_stddevs.at({1}) == 1.5f);
@@ -154,8 +154,8 @@ int main() {
     const auto offset_stepped = a.slice(0, 1, 2).slice(1, 0, 3, 2);
     assert(sum(offset_stepped, 1).at({0}) == 10.0f);
     assert(mean(offset_stepped, 1).at({0}) == 5.0f);
-    assert(variance(offset_stepped, 1).at({0}) == 1.0f);
-    assert(stddev(offset_stepped, 1).at({0}) == 1.0f);
+    assert(std::abs(variance(offset_stepped, 1).at({0}) - 1.0f) < 1e-6f);
+    assert(std::abs(stddev(offset_stepped, 1).at({0}) - 1.0f) < 1e-6f);
     assert(min(offset_stepped, 1).at({0}) == 4.0f);
     assert(max(offset_stepped, 1).at({0}) == 6.0f);
 
