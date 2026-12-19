@@ -170,6 +170,19 @@ private:
         Storage<T> storage,
         std::vector<std::size_t> shape,
         std::vector<std::ptrdiff_t> strides,
+        std::ptrdiff_t offset,
+        UninitializedStorageTag
+    )
+        : storage_(std::move(storage)),
+          layout_(std::move(shape), std::move(strides), offset) {
+        if (!storage_)
+            throw std::invalid_argument("Almacenamiento nulo");
+    }
+
+    Tensor(
+        Storage<T> storage,
+        std::vector<std::size_t> shape,
+        std::vector<std::ptrdiff_t> strides,
         std::ptrdiff_t offset
     )
         : storage_(std::move(storage)),
