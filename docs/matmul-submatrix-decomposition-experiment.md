@@ -38,7 +38,7 @@ Start with moderate sizes and block widths:
 
 ```bash
 mkdir -p submatrix-results
-for shape in "48 64 40" "96 96 80" "160 160 128" "256 256 256" "384 256 384"; do
+for shape in "48 64 40" "96 96 80" "160 160 128" "256 256 256" "256 256 256"; do
   set -- $shape
   for block in 16 32 64; do
     echo "===== ${1}x${2}x${3} block=${block} ====="
