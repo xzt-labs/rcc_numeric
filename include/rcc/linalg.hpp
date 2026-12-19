@@ -124,7 +124,7 @@ inline std::size_t normalize_reduction_axis(
 template<typename T>
 Tensor<sum_dtype_t<T>> sum(const Tensor<T>& input) {
     using Out = sum_dtype_t<T>;
-    Tensor<Out> result({});
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
     Out total = Out{0};
     detail::for_each_logical_value(input, [&](T value) {
         total = checked_add_value(total, static_cast<Out>(value));
@@ -148,7 +148,9 @@ Tensor<sum_dtype_t<T>> sum(
     auto output_shape = input.shape();
     const auto reduction_size = output_shape[selected];
     output_shape.erase(output_shape.begin() + static_cast<std::ptrdiff_t>(selected));
-    Tensor<Out> result(output_shape);
+    Tensor<Out> result = reduction_size == 0
+        ? Tensor<Out>(output_shape)
+        : detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
 
     Out* output_data = result.data_ptr();
     detail::for_each_reduction_slice(
@@ -213,7 +215,7 @@ Tensor<reduction_dtype_t<T>> mean(const Tensor<T>& input) {
             visit(static_cast<Out>(value));
         });
     };
-    Tensor<Out> result({});
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
     result.at({}) = stable_mean_from_visits(input.size(), visit_values);
     return result;
 }
@@ -235,7 +237,7 @@ Tensor<reduction_dtype_t<T>> mean(
     output_shape.erase(
         output_shape.begin() + static_cast<std::ptrdiff_t>(selected)
     );
-    Tensor<Out> result(output_shape);
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
     Out* output_data = result.data_ptr();
     detail::for_each_reduction_slice(
         input, selected, reduction_size,
@@ -309,7 +311,7 @@ Tensor<reduction_dtype_t<T>> variance(const Tensor<T>& input) {
             visit(static_cast<Out>(value));
         });
     };
-    Tensor<Out> result({});
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
     result.at({}) =
         stable_variance_stddev_from_visits(input.size(), visit_values).first;
     return result;
@@ -332,7 +334,7 @@ Tensor<reduction_dtype_t<T>> variance(
     output_shape.erase(
         output_shape.begin() + static_cast<std::ptrdiff_t>(selected)
     );
-    Tensor<Out> result(output_shape);
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
     Out* output_data = result.data_ptr();
     detail::for_each_reduction_slice(
         input, selected, reduction_size,
@@ -364,7 +366,7 @@ auto stddev(const Tensor<T>& input) {
             visit(static_cast<Out>(value));
         });
     };
-    Tensor<Out> result({});
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
     result.at({}) =
         stable_variance_stddev_from_visits(input.size(), visit_values).second;
     return result;
@@ -384,7 +386,7 @@ auto stddev(const Tensor<T>& input, std::ptrdiff_t axis) {
     output_shape.erase(
         output_shape.begin() + static_cast<std::ptrdiff_t>(selected)
     );
-    Tensor<Out> result(output_shape);
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
     Out* output_data = result.data_ptr();
     detail::for_each_reduction_slice(
         input, selected, reduction_size,
@@ -428,7 +430,7 @@ template<typename T>
 Tensor<T> min(const Tensor<T>& input) {
     if (input.size() == 0)
         throw std::domain_error("min de un tensor vacio no definido");
-    Tensor<T> result({});
+    Tensor<T> result = detail::TensorAccess<T>::make_uninitialized_contiguous({});
     T value{};
     bool first = true;
     detail::for_each_logical_value(input, [&](T current) {
@@ -447,7 +449,7 @@ template<typename T>
 Tensor<T> max(const Tensor<T>& input) {
     if (input.size() == 0)
         throw std::domain_error("max de un tensor vacio no definido");
-    Tensor<T> result({});
+    Tensor<T> result = detail::TensorAccess<T>::make_uninitialized_contiguous({});
     T value{};
     bool first = true;
     detail::for_each_logical_value(input, [&](T current) {
@@ -481,7 +483,7 @@ Tensor<T> reduce_extreme(
     output_shape.erase(
         output_shape.begin() + static_cast<std::ptrdiff_t>(selected)
     );
-    Tensor<T> result(output_shape);
+    Tensor<T> result = detail::TensorAccess<T>::make_uninitialized_contiguous(output_shape);
 
     T* output_data = result.data_ptr();
     detail::for_each_reduction_slice(
@@ -557,7 +559,7 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
     auto output_shape = batch_shape;
     if (!left_vector) output_shape.push_back(m);
     if (!right_vector) output_shape.push_back(n);
-    Tensor<Out> result(output_shape);
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
 
     // Fast row-major path for the common 2D case. A Fortran-contiguous
     // RHS (for example, a transpose view) is materialized once into row-major
