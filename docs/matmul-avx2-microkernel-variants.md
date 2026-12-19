@@ -18,7 +18,8 @@ Benchmark-only follow-up to the 4-row experiment. It compares the same contiguou
   since values near zero make conventional relative error unstable.
 - Shapes include aligned cases (48x64x40, 96x96x80, 160x160x128, 256x256x256,
 384x256x384, 512x512x512) and tail cases (53x67x43, 17x19x13) to exercise
-both incomplete row tiles and incomplete SIMD column vectors.
+both incomplete row tiles and incomplete SIMD column vectors, plus a tiny case
+(3x5x7) where no full MR row tile is available.
 
 Run on an AVX2/FMA-capable x86-64 host:
 
