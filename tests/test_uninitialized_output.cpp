@@ -40,12 +40,13 @@ void check_float_output_paths() {
 
     // Strided input with a C-contiguous output.
     const auto transposed = left.transpose();
-    const auto strided = rcc::multiply(transposed, T(2));
-    assert(strided.shape() == std::vector<std::size_t>({3, 2}));
+    const auto stepped = left.slice(1, 0, 3, 2);
+    const auto strided = rcc::multiply(stepped, T(2));
+    assert(strided.shape() == std::vector<std::size_t>({2, 2}));
     assert(strided.is_contiguous());
-    for (std::size_t i = 0; i < 3; ++i)
+    for (std::size_t i = 0; i < 2; ++i)
         for (std::size_t j = 0; j < 2; ++j)
-            assert(strided.at({i, j}) == left.at({j, i}) * T(2));
+            assert(strided.at({i, j}) == left.at({i, j * 2}) * T(2));
 
     // Fortran-contiguous result path must also initialize every logical item.
     const auto fortran = rcc::add(transposed, transposed);
