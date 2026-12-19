@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,13 +40,12 @@ void measure(const std::string& name, Function&& function) {
     samples.reserve(rounds);
     double observed_checksum = 0.0;
     for (int round = 0; round < rounds; ++round) {
+        std::optional<decltype(function())> output;
         const auto start = Clock::now();
-        for (int rep = 0; rep < repetitions; ++rep) {
-            auto output = function();
-            if (rep == repetitions - 1)
-                observed_checksum = checksum(output);
-        }
+        for (int rep = 0; rep < repetitions; ++rep)
+            output.emplace(function());
         const auto stop = Clock::now();
+        observed_checksum = checksum(*output);
         samples.push_back(
             std::chrono::duration<double, std::micro>(stop - start).count() /
             repetitions
