@@ -53,6 +53,9 @@ def main():
                                 t=time.perf_counter_ns(); result=x@y
                                 v=(time.perf_counter_ns()-t)/1000
                             samples[z].append(v)
+                    # Re-run the candidate last so alternating benchmark order
+                    # cannot make the final output file belong to another kernel.
+                    run(a.microkernel_binary,"tile",dn,m,k,n,path)
                     raw=np.fromfile(path,dtype=dt)
                     if raw.size != m*n: raise RuntimeError(f"wrong output size: {raw.size} != {m*n}")
                     got=raw.reshape(m,n); expected=x@y
