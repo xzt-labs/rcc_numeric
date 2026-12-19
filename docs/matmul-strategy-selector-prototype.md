@@ -14,7 +14,7 @@ tile and reusing it across those rows.
 The prototype compares:
 - production `rcc::matmul`;
 - a direct transposed-RHS reference;
-- row tiles of 2, 4, and 8 output rows;
+- row tiles of 2, 4, 6, and 8 output rows;
 - a selector-driven choice among those candidates.
 
 Each candidate writes the same output shape, uses uninitialized output storage
