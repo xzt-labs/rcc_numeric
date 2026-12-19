@@ -216,7 +216,7 @@ Tensor<reduction_dtype_t<T>> mean(const Tensor<T>& input) {
         });
     };
     Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
-    result.at({}) = stable_mean_from_visits(input.size(), visit_values);
+    result.at({}) = stable_mean_from_visits<Out>(input.size(), visit_values);
     return result;
 }
 
@@ -251,7 +251,7 @@ Tensor<reduction_dtype_t<T>> mean(
                 }
             };
             output_data[flat] =
-                stable_mean_from_visits(reduction_size, visit_values);
+                stable_mean_from_visits<Out>(reduction_size, visit_values);
         }
     );
     return result;
@@ -313,7 +313,7 @@ Tensor<reduction_dtype_t<T>> variance(const Tensor<T>& input) {
     };
     Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
     result.at({}) =
-        stable_variance_stddev_from_visits(input.size(), visit_values).first;
+        stable_variance_stddev_from_visits<Out>(input.size(), visit_values).first;
     return result;
 }
 
@@ -348,7 +348,7 @@ Tensor<reduction_dtype_t<T>> variance(
                 }
             };
             output_data[flat] =
-                stable_variance_stddev_from_visits(
+                stable_variance_stddev_from_visits<Out>(
                     reduction_size, visit_values
                 ).first;
         }
@@ -368,7 +368,7 @@ auto stddev(const Tensor<T>& input) {
     };
     Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
     result.at({}) =
-        stable_variance_stddev_from_visits(input.size(), visit_values).second;
+        stable_variance_stddev_from_visits<Out>(input.size(), visit_values).second;
     return result;
 }
 
@@ -400,7 +400,7 @@ auto stddev(const Tensor<T>& input, std::ptrdiff_t axis) {
                 }
             };
             output_data[flat] =
-                stable_variance_stddev_from_visits(
+                stable_variance_stddev_from_visits<Out>(
                     reduction_size, visit_values
                 ).second;
         }
