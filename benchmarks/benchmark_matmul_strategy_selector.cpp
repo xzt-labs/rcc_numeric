@@ -343,7 +343,7 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     std::vector<double> r2_times, r4_times, r6_times, r8_times, register_times, selected_times;
     for (int round = 0; round < rounds; ++round) {
         for (int rep = 0; rep < repetitions; ++rep) {
-            switch ((round + rep) % 9) {
+            switch ((round + rep) % 8) {
             case 0: production_times.push_back(time_once([&] { return rcc::matmul(left, right); })); direct_times.push_back(time_once(direct)); break;
             case 1: direct_times.push_back(time_once(direct)); r2_times.push_back(time_once(rows2)); break;
             case 2: r2_times.push_back(time_once(rows2)); r4_times.push_back(time_once(rows4)); break;
