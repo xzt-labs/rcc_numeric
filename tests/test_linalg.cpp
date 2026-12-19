@@ -11,6 +11,84 @@
 int main() {
     using namespace rcc;
 
+    // IterationPlan removes singleton axes and coalesces compatible affine
+    // dimensions while preserving every logical operand offset.
+    {
+        constexpr std::size_t element_size = sizeof(float);
+        const detail::TensorLayout contiguous_a(
+            {2, 3, 4},
+            {12 * static_cast<std::ptrdiff_t>(element_size),
+             4 * static_cast<std::ptrdiff_t>(element_size),
+             static_cast<std::ptrdiff_t>(element_size)}
+        );
+        const detail::TensorLayout contiguous_b(
+            {2, 3, 4},
+            {12 * static_cast<std::ptrdiff_t>(element_size),
+             4 * static_cast<std::ptrdiff_t>(element_size),
+             static_cast<std::ptrdiff_t>(element_size)}
+        );
+        const auto contiguous_plan = detail::IterationPlan<2>::make(
+            {2, 3, 4},
+            std::array<detail::IterationOperand, 2>{{
+                {&contiguous_a, element_size, 24},
+                {&contiguous_b, element_size, 24}
+            }}
+        );
+        assert(contiguous_plan.dimensions() == 1);
+        std::size_t contiguous_visits = 0;
+        contiguous_plan.for_each(
+            [&](std::size_t linear,
+                const detail::IterationPlan<2>::OperandOffsets& offsets) {
+                assert(offsets[0] == static_cast<std::ptrdiff_t>(linear));
+                assert(offsets[1] == static_cast<std::ptrdiff_t>(linear));
+                ++contiguous_visits;
+            }
+        );
+        assert(contiguous_visits == 24);
+
+        const detail::TensorLayout broadcast_b(
+            {1, 3, 4},
+            {12 * static_cast<std::ptrdiff_t>(element_size),
+             4 * static_cast<std::ptrdiff_t>(element_size),
+             static_cast<std::ptrdiff_t>(element_size)}
+        );
+        const auto broadcast_plan = detail::IterationPlan<2>::make(
+            {2, 3, 4},
+            std::array<detail::IterationOperand, 2>{{
+                {&contiguous_a, element_size, 24},
+                {&broadcast_b, element_size, 12}
+            }}
+        );
+        assert(broadcast_plan.dimensions() == 2);
+        std::size_t broadcast_visits = 0;
+        broadcast_plan.for_each(
+            [&](std::size_t linear,
+                const detail::IterationPlan<2>::OperandOffsets& offsets) {
+                assert(offsets[0] == static_cast<std::ptrdiff_t>(linear));
+                assert(offsets[1] ==
+                    static_cast<std::ptrdiff_t>(linear % 12));
+                ++broadcast_visits;
+            }
+        );
+        assert(broadcast_visits == 24);
+
+        const detail::TensorLayout singleton_a(
+            {2, 1, 3, 4},
+            {12 * static_cast<std::ptrdiff_t>(element_size),
+             12 * static_cast<std::ptrdiff_t>(element_size),
+             4 * static_cast<std::ptrdiff_t>(element_size),
+             static_cast<std::ptrdiff_t>(element_size)}
+        );
+        const auto singleton_plan = detail::IterationPlan<2>::make(
+            {2, 1, 3, 4},
+            std::array<detail::IterationOperand, 2>{{
+                {&singleton_a, element_size, 24},
+                {&singleton_a, element_size, 24}
+            }}
+        );
+        assert(singleton_plan.dimensions() == 1);
+    }
+
     Tensor<float> a({2, 3}, {1, 2, 3, 4, 5, 6});
     auto total = sum(a);
     static_assert(std::is_same_v<decltype(total), Tensor<float>>);
