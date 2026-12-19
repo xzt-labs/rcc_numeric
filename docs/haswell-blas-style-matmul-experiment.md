@@ -71,7 +71,7 @@ Haswell kernel tile families used by the linked OpenBLAS build:
 ## Blocking and memory
 
 The initial fixed block sizes are:
-- MC = 64
+- MC = 60
 - NC = 64
 - KC = 128
 
