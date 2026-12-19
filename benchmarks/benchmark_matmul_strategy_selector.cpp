@@ -109,7 +109,7 @@ rcc::Tensor<T> row_blocked_register_transposed(const rcc::Tensor<T>& left, const
     const T* b=rcc::detail::TensorAccess<T>::storage_data(right)+static_cast<std::size_t>(layout.offset());
     T* c=output.data_ptr();
     std::size_t i0=0;
-    for (; i0+8<=m; i0+=8) for (std::size_t j=0;j<n;++j) {
+    for (; m-i0>=8; i0+=8) for (std::size_t j=0;j<n;++j) {
         T x0{},x1{},x2{},x3{},x4{},x5{},x6{},x7{};
         const T* a0=a+(i0+0)*k; const T* a1=a+(i0+1)*k;
         const T* a2=a+(i0+2)*k; const T* a3=a+(i0+3)*k;
@@ -151,7 +151,7 @@ rcc::Tensor<T> row_blocked_split_tail_transposed(const rcc::Tensor<T>& left, con
     const T* b=rcc::detail::TensorAccess<T>::storage_data(right)+static_cast<std::size_t>(layout.offset());
     T* c=output.data_ptr();
     std::size_t i0=0;
-    for (; i0+8<=m; i0+=8) for (std::size_t j=0;j<n;++j) {
+    for (; m-i0>=8; i0+=8) for (std::size_t j=0;j<n;++j) {
         std::array<T,8> acc{};
         for (std::size_t p=0;p<k;++p) {
             const T v=b[j*k+p];
