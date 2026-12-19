@@ -31,7 +31,7 @@ enum class TransposedRhsStrategy : std::uint8_t {
 
 struct StrategyEstimate {
     TransposedRhsStrategy strategy;
-    std::uint64_t estimated_load_units;
+    std::uint64_t estimated_cost_units;
 };
 
 // Count source-level scalar loads, not DRAM bytes. The direct kernel reloads
@@ -60,14 +60,19 @@ inline constexpr std::uint64_t estimate_transposed_rhs(
     const std::uint64_t rhs_loads = saturated_multiply(
         saturated_multiply(row_tiles, static_cast<std::uint64_t>(n)),
         static_cast<std::uint64_t>(k));
-    const std::uint64_t register_penalty = saturated_multiply(
-        products, static_cast<std::uint64_t>(rows - 1)) / 16;
+    const std::uint64_t row_tile_setup = saturated_multiply(
+        saturated_multiply(row_tiles, static_cast<std::uint64_t>(n)), 3);
+    const std::uint64_t row_growth =
+        static_cast<std::uint64_t>(rows - 1);
+    const std::uint64_t register_pressure = saturated_multiply(
+        products, saturated_multiply(row_growth, row_growth)) / 8;
     const std::uint64_t byte_weight =
         static_cast<std::uint64_t>(element_bytes);
+    const auto memory_cost = saturated_add(
+        saturated_multiply(rhs_loads, byte_weight),
+        saturated_multiply(register_pressure, byte_weight));
     return saturated_add(
-        a_and_compute,
-        saturated_add(saturated_multiply(rhs_loads, byte_weight),
-                      saturated_multiply(register_penalty, byte_weight)));
+        saturated_add(a_and_compute, memory_cost), row_tile_setup);
 }
 
 inline constexpr StrategyEstimate select_transposed_rhs_strategy(
