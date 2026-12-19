@@ -32,7 +32,7 @@ def main():
         print(json.dumps({"numpy":np.__version__,"blas":pools,"rounds":a.rounds}))
         for dn,dt in (("f32",np.float32),("f64",np.float64)):
             for m,k,n in SHAPES:
-                x,y=matrices(dt,m,k); _=x@y
+                x,y=matrices(dt,m,k,n); _=x@y
                 with tempfile.NamedTemporaryFile(delete=False) as f: path=f.name
                 methods=("generic","haswell_scalar","old_avx2","microkernel","numpy")
                 samples={z:[] for z in methods}
