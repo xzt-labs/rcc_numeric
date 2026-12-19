@@ -252,10 +252,9 @@ Tensor<reduction_dtype_t<T>> variance(const Tensor<T>& input) {
         throw std::domain_error("variance de un tensor vacio no definida");
     std::vector<Out> values;
     values.reserve(input.size());
-    for (std::size_t i = 0; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        values.push_back(static_cast<Out>(input.at(index)));
-    }
+    detail::for_each_logical_value(input, [&](T value) {
+        values.push_back(static_cast<Out>(value));
+    });
     Tensor<Out> result({});
     result.at({}) = stable_variance_stddev(values).first;
     return result;
@@ -306,10 +305,9 @@ auto stddev(const Tensor<T>& input) {
         throw std::domain_error("stddev de un tensor vacio no definida");
     std::vector<Out> values;
     values.reserve(input.size());
-    for (std::size_t i = 0; i < input.size(); ++i) {
-        const auto index = unravel_index(i, input.shape());
-        values.push_back(static_cast<Out>(input.at(index)));
-    }
+    detail::for_each_logical_value(input, [&](T value) {
+        values.push_back(static_cast<Out>(value));
+    });
     Tensor<Out> result({});
     result.at({}) = stable_variance_stddev(values).second;
     return result;
