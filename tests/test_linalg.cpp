@@ -206,6 +206,24 @@ int main() {
     auto batched_product = matmul(batched_left, batched_right);
     assert(batched_product.shape() ==
            std::vector<std::size_t>({2, 4, 2, 2}));
+    // The same batched RHS in a transposed view must use prepared element
+    // strides directly, without materializing or rebuilding per-element indices.
+    std::vector<float> transposed_rhs_values;
+    transposed_rhs_values.reserve(24);
+    for (std::size_t repeated = 0; repeated < 4; ++repeated) {
+        transposed_rhs_values.insert(
+            transposed_rhs_values.end(), {1, 0, 1, 0, 1, 1}
+        );
+    }
+    Tensor<float> transposed_rhs_storage(
+        {1, 4, 2, 3}, transposed_rhs_values
+    );
+    const auto transposed_batched_rhs =
+        transposed_rhs_storage.transpose({0, 1, 3, 2});
+    const auto transposed_batched_product =
+        matmul(batched_left, transposed_batched_rhs);
+    assert(transposed_batched_product.shape() == batched_product.shape());
+
     for (std::size_t batch = 0; batch < 2; ++batch) {
         for (std::size_t repeated = 0; repeated < 4; ++repeated) {
             assert(batched_product.at({batch, repeated, 0, 0}) ==
@@ -216,6 +234,21 @@ int main() {
                    (batch == 0 ? 10.0f : 22.0f));
             assert(batched_product.at({batch, repeated, 1, 1}) ==
                    (batch == 0 ? 11.0f : 23.0f));
+        }
+    }
+
+
+    for (std::size_t batch = 0; batch < 2; ++batch) {
+        for (std::size_t repeated = 0; repeated < 4; ++repeated) {
+            for (std::size_t row = 0; row < 2; ++row) {
+                for (std::size_t column = 0; column < 2; ++column) {
+                    assert(transposed_batched_product.at(
+                        {batch, repeated, row, column}
+                    ) == batched_product.at(
+                        {batch, repeated, row, column}
+                    ));
+                }
+            }
         }
     }
 
