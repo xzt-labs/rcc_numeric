@@ -66,7 +66,7 @@ OpenBLAS source.
 The row-major output tiles are the transpose-oriented equivalents of the
 Haswell kernel tile families used by the linked OpenBLAS build:
 - f32: 12 output rows x 8 contiguous columns.
-- f64: 8 output rows x 4 contiguous columns.
+- f64: 12 output rows x 4 contiguous columns.
 
 ## Blocking and memory
 
