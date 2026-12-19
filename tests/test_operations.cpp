@@ -1,3 +1,4 @@
+#include "rcc/detail/iteration_plan.hpp"
 #include "rcc/operations.hpp"
 
 #include <cassert>
@@ -306,6 +307,38 @@ int main() {
     assert(permuted_sum.at({0, 0, 0}) == 2.0f);
     assert(permuted_sum.at({2, 1, 3}) == 1024.0f);
 
+    // IterationPlan scalar and rank-1 paths avoid allocating an odometer.
+    {
+        using namespace rcc::detail;
+        TensorLayout scalar_layout({}, sizeof(float));
+        const auto scalar_plan = IterationPlan<1>::make(
+            {},
+            std::array<IterationOperand, 1>{{
+                {&scalar_layout, sizeof(float), 1}
+            }}
+        );
+        std::size_t scalar_visits = 0;
+        scalar_plan.for_each([&](std::size_t flat, const auto& offsets) {
+            assert(flat == 0);
+            assert(offsets[0] == 0);
+            ++scalar_visits;
+        });
+        assert(scalar_visits == 1);
+
+        TensorLayout stepped_layout({3}, {2 * static_cast<std::ptrdiff_t>(sizeof(float))}, 1);
+        const auto stepped_plan = IterationPlan<1>::make(
+            {3},
+            std::array<IterationOperand, 1>{{
+                {&stepped_layout, sizeof(float), 6}
+            }}
+        );
+        const std::vector<std::ptrdiff_t> expected_offsets{1, 3, 5};
+        std::vector<std::ptrdiff_t> actual_offsets;
+        stepped_plan.for_each([&](std::size_t, const auto& offsets) {
+            actual_offsets.push_back(offsets[0]);
+        });
+        assert(actual_offsets == expected_offsets);
+    }
     std::cout << "BROADCASTING: OK\n";
     std::cout << "OPERACIONES BINARIAS: OK\n";
     std::cout << "OPERACIONES ESCALAR: OK\n";
