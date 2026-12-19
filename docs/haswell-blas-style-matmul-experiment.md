@@ -65,10 +65,14 @@ OpenBLAS source.
   organization of the OpenBLAS Level-3 driver.
 - K is blocked, and later K panels accumulate into the existing output tile.
 
-The row-major output tiles are the transpose-oriented equivalents of the
-Haswell kernel tile families used by the linked OpenBLAS build:
+The RCC microtiles are independent experimental choices, not equivalents of
+the OpenBLAS microtile dimensions. The OpenBLAS Haswell configuration selects
+an 8x4 SGEMM kernel and a 4x8 DGEMM kernel. RCC currently tests:
 - f32: 12 output rows x 8 contiguous columns.
 - f64: 12 output rows x 4 contiguous columns.
+
+The commonality is the packed-panel macro-kernel and reuse of operand panels,
+not identical register-tile dimensions or instruction scheduling.
 
 ## Blocking and memory
 
