@@ -184,9 +184,10 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
             case 2:
                 r2_times.push_back(time_once(rows2));
                 r4_times.push_back(time_once(rows4));
+                r6_times.push_back(time_once(rows6));
                 break;
             case 3:
-                r4_times.push_back(time_once(rows4));
+                r6_times.push_back(time_once(rows6));
                 r8_times.push_back(time_once(rows8));
                 break;
             case 4:
