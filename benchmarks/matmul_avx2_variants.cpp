@@ -105,6 +105,12 @@ double median(std::vector<double> samples) {
 }
 
 template <typename T>
+void run_typed_case(std::size_t m, std::size_t k, std::size_t n, const char* type,
+                    const std::vector<T>& a, const std::vector<T>& b,
+                    std::array<std::vector<T>, 4>& outputs,
+                    const std::array<Kernel<T>, 4>& kernels);
+
+template <typename T>
 void run_case(std::size_t m, std::size_t k, std::size_t n, const char* type) {
     constexpr int rounds = 7;
     std::vector<T> a(m * k), b(k * n);
@@ -117,18 +123,6 @@ void run_case(std::size_t m, std::size_t k, std::size_t n, const char* type) {
     for (std::size_t x = 0; x < b.size(); ++x)
         b[x] = static_cast<T>((static_cast<int>(x % 29) - 14) / 15.0);
 
-    const std::array<Kernel<T>, 4> kernels = {
-        &baseline_ikj<T>,
-        std::is_same<T, float>::value
-            ? reinterpret_cast<Kernel<T>>(&microkernel_f32<4>)
-            : reinterpret_cast<Kernel<T>>(&microkernel_f64<4>),
-        std::is_same<T, float>::value
-            ? reinterpret_cast<Kernel<T>>(&microkernel_f32<6>)
-            : reinterpret_cast<Kernel<T>>(&microkernel_f64<6>),
-        std::is_same<T, float>::value
-            ? reinterpret_cast<Kernel<T>>(&microkernel_f32<8>)
-            : reinterpret_cast<Kernel<T>>(&microkernel_f64<8>)
-    };
     // Select only the matching typed kernels; no type-punning calls are executed.
     if constexpr (std::is_same<T, float>::value) {
         const std::array<Kernel<T>, 4> typed = {
