@@ -130,13 +130,17 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     const auto right = rhs_storage.transpose();
     const auto reference = rcc::matmul(left, right);
 
-    const auto selection = rcc_bench::select_transposed_rhs_strategy(
+    const auto reported_selection = rcc_bench::select_transposed_rhs_strategy(
         m, n, k, sizeof(T));
     auto direct = [&] { return direct_transposed(left, right); };
     auto rows2 = [&] { return row_blocked_transposed<T, 2>(left, right); };
     auto rows4 = [&] { return row_blocked_transposed<T, 4>(left, right); };
     auto rows8 = [&] { return row_blocked_transposed<T, 8>(left, right); };
     auto selected = [&]() {
+        // Recompute exactly once per operation. This puts selector overhead
+        // inside the end-to-end measurement but never inside the kernel loops.
+        const auto selection = rcc_bench::select_transposed_rhs_strategy(
+            m, n, k, sizeof(T));
         switch (selection.strategy) {
         case rcc_bench::TransposedRhsStrategy::rows2: return rows2();
         case rcc_bench::TransposedRhsStrategy::rows4: return rows4();
@@ -194,12 +198,13 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     const auto result4 = rows4();
     const auto result8 = rows8();
     const auto selected_result = selected();
+    const double direct_error = max_error(reference, direct());
     const double error2 = max_error(reference, result2);
     const double error4 = max_error(reference, result4);
     const double error8 = max_error(reference, result8);
     const double selected_error = max_error(reference, selected_result);
-    if (error2 != 0.0 || error4 != 0.0 || error8 != 0.0 ||
-        selected_error != 0.0)
+    if (direct_error != 0.0 || error2 != 0.0 || error4 != 0.0 ||
+        error8 != 0.0 || selected_error != 0.0)
         throw std::runtime_error("strategy candidate changed a matmul result");
 
     const double production_us = median(production_times);
@@ -209,9 +214,9 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     const double r8_us = median(r8_times);
     const double selected_us = median(selected_times);
     const char* strategy =
-        selection.strategy == rcc_bench::TransposedRhsStrategy::rows2 ? "rows2" :
-        selection.strategy == rcc_bench::TransposedRhsStrategy::rows4 ? "rows4" :
-        selection.strategy == rcc_bench::TransposedRhsStrategy::rows8 ? "rows8" :
+        reported_selection.strategy == rcc_bench::TransposedRhsStrategy::rows2 ? "rows2" :
+        reported_selection.strategy == rcc_bench::TransposedRhsStrategy::rows4 ? "rows4" :
+        reported_selection.strategy == rcc_bench::TransposedRhsStrategy::rows8 ? "rows8" :
         "direct";
 
     std::cout << std::setprecision(9)
@@ -225,6 +230,7 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         << ",\"rows8_us\":" << r8_us
         << ",\"selected_us\":" << selected_us
         << ",\"selected_over_production\":" << selected_us / production_us
+        << ",\"direct_error\":" << direct_error
         << ",\"error_rows2\":" << error2
         << ",\"error_rows4\":" << error4
         << ",\"error_rows8\":" << error8
@@ -241,7 +247,7 @@ void measure_selector_cost() {
         const std::size_t k = 64 + (i & 31);
         const auto result =
             rcc_bench::select_transposed_rhs_strategy(m, n, k, sizeof(double));
-        local_sink += static_cast<std::uint64_t>(result.estimated_load_units & 1U);
+        local_sink += static_cast<std::uint64_t>(result.estimated_cost_units & 1U);
     }
     const auto stop = Clock::now();
     selector_sink = local_sink;
