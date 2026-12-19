@@ -280,6 +280,24 @@ int main() {
     );
     assert(std::isnan(variance(non_finite_values).at({})));
     assert(std::isinf(mean(non_finite_values).at({})));
+    // Streaming mean preserves NaN and mixed-infinity semantics.
+    Tensor<double> nan_mean_values(
+        {2}, {std::numeric_limits<double>::quiet_NaN(), 1.0}
+    );
+    assert(std::isnan(mean(nan_mean_values).at({})));
+    Tensor<double> mixed_infinities(
+        {2}, {std::numeric_limits<double>::infinity(),
+              -std::numeric_limits<double>::infinity()}
+    );
+    assert(std::isnan(mean(mixed_infinities).at({})));
+    Tensor<double> axis_non_finite(
+        {2, 2}, {std::numeric_limits<double>::infinity(), 1.0,
+                 std::numeric_limits<double>::quiet_NaN(), 2.0}
+    );
+    const auto axis_non_finite_mean = mean(axis_non_finite, 1);
+    assert(std::isinf(axis_non_finite_mean.at({0})));
+    assert(std::isnan(axis_non_finite_mean.at({1})));
+
 
     std::cout << "REDUCCIONES: OK\n";
     std::cout << "MATMUL 2D: OK\n";
