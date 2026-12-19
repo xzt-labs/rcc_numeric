@@ -98,6 +98,10 @@ if(RCC_BUILD_BENCHMARKS)
     add_executable(benchmark_matmul_microkernel benchmarks/benchmark_matmul_microkernel.cpp)
     target_link_libraries(benchmark_matmul_microkernel PRIVATE rcc::numeric)
     target_compile_options(benchmark_matmul_microkernel PRIVATE -O3 -Wall -Wextra -Wpedantic)
+
+    add_executable(benchmark_matmul_submatrix_decomposition benchmarks/benchmark_matmul_submatrix_decomposition.cpp)
+    target_link_libraries(benchmark_matmul_submatrix_decomposition PRIVATE rcc::numeric)
+    target_compile_options(benchmark_matmul_submatrix_decomposition PRIVATE -O3 -Wall -Wextra -Wpedantic)
 endif()
 
 include(GNUInstallDirs)
