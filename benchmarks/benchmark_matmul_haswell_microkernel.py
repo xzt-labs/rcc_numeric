@@ -11,8 +11,8 @@ def matrices(dtype,m,k,n):
         return (((x*37+s*19)%101)-50).astype(dtype).reshape(r,c)/dtype(101)
     return make(m,k,11),make(n,k,17).T
 def run(exe,mode,dtype,m,k,n,path):
-    if mode=="micro":
-        cmd=[exe,"--run",dtype,str(m),str(k),str(n),str(path)]
+    if mode in ("micro","register"):
+        cmd=[exe,"--run-register" if mode=="register" else "--run",dtype,str(m),str(k),str(n),str(path)]
     else:
         flag="--numpy-compatible-avx2" if mode=="avx2" else "--numpy-compatible"
         cmd=[exe,flag,dtype,str(m),str(k),str(n),str(path)]
@@ -34,7 +34,7 @@ def main():
             for m,k,n in SHAPES:
                 x,y=matrices(dt,m,k,n); _=x@y
                 with tempfile.NamedTemporaryFile(delete=False) as f: path=f.name
-                methods=("generic","haswell_scalar","old_avx2","microkernel","numpy")
+                methods=("generic","haswell_scalar","old_avx2","microkernel","register_gather","numpy")
                 samples={z:[] for z in methods}
                 try:
                     for r in range(a.rounds):
@@ -45,6 +45,7 @@ def main():
                             elif z=="haswell_scalar": v=run(a.haswell_binary,"scalar",dn,m,k,n,path)
                             elif z=="old_avx2": v=run(a.haswell_binary,"avx2",dn,m,k,n,path)
                             elif z=="microkernel": v=run(a.microkernel_binary,"micro",dn,m,k,n,path)
+                            elif z=="register_gather": v=run(a.microkernel_binary,"register",dn,m,k,n,path)
                             else:
                                 t=time.perf_counter_ns(); result=x@y
                                 v=(time.perf_counter_ns()-t)/1000
@@ -60,6 +61,9 @@ def main():
                       "microkernel_over_generic":med["microkernel"]/med["generic"],
                       "microkernel_over_old_avx2":med["microkernel"]/med["old_avx2"],
                       "microkernel_over_numpy":med["microkernel"]/med["numpy"],
+                      "register_gather_over_generic":med["register_gather"]/med["generic"],
+                      "register_gather_over_old_avx2":med["register_gather"]/med["old_avx2"],
+                      "register_gather_over_numpy":med["register_gather"]/med["numpy"],
                       "max_abs_error":ae,"max_rel_error":re,"samples_us":samples}),flush=True)
                 finally: pathlib.Path(path).unlink(missing_ok=True)
 if __name__=="__main__": main()

@@ -33,8 +33,20 @@ measurement.
 
 ## Interpretation
 
-This first stage isolates a register microkernel with N-axis SIMD. It is not
-yet cache blocking or packing. Compare it independently with the previous
-K-axis AVX2 kernel, Haswell scalar, generic RCC, and single-thread OpenBLAS.
-Do not promote based on one machine or one shape. Require repeatable gains
-for both dtypes, numerical acceptance, and later cache-blocking experiments.
+Two variants are measured:
+- `--run`: original lane-array assembly baseline (known to be slow).
+- `--run-register`: AVX2 gather loads RHS lanes directly from memory; two
+  vector accumulators remain live and results are stored directly. It uses no
+  explicit lane arrays or temporary vector assembly in the K loop. AVX2
+  gather indices are checked to fit signed 32-bit offsets.
+
+The register-gather variant removes explicit stack temporaries from the
+algorithm, but this does not guarantee the compiler emits zero stack traffic.
+Inspect generated assembly for spills and measure it. Gather instructions may
+themselves be expensive; this is an isolated hypothesis, not an assumed
+optimization.
+
+Compare it independently with the original microkernel, previous K-axis AVX2,
+Haswell scalar, generic RCC, and single-thread OpenBLAS. Do not promote based
+on one machine or one shape. Require repeatable gains for both dtypes,
+numerical acceptance, and later cache-blocking experiments.

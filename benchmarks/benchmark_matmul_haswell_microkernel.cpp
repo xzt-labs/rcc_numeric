@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -93,10 +94,73 @@ rcc::Tensor<T> microkernel_2xN(const rcc::Tensor<T>& a,const rcc::Tensor<T>& bt)
     return out;
 }
 
+// Register-only gather variant: RHS lanes are gathered directly from the
+// transposed backing store. Accumulators stay in SIMD registers; no temporary
+// lane arrays or stack-based vector assembly are used in the K loop.
 template<class T>
-int run(std::size_t m,std::size_t k,std::size_t n,const std::string& path) {
+rcc::Tensor<T> microkernel_register_gather_2xN(const rcc::Tensor<T>& a,
+                                                const rcc::Tensor<T>& bt) {
+    constexpr std::size_t W=std::is_same_v<T,float>?8:4;
+    const auto m=a.shape()[0], k=a.shape()[1], n=bt.shape()[1];
+    auto out=rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m,n});
+    const T* ap=a.data_ptr();
+    const auto& l=rcc::detail::TensorAccess<T>::layout(bt);
+    const T* bp=rcc::detail::TensorAccess<T>::storage_data(bt)+static_cast<std::size_t>(l.offset());
+    T* cp=out.data_ptr();
+    if (k > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()) /
+                std::max<std::size_t>(n,1))
+        throw std::overflow_error("gather index exceeds int32 range");
+    for(std::size_t i=0;i<m;i+=2) {
+        const bool two=i+1<m;
+        std::size_t j=0;
+        for(; n-j>=W; j+=W) {
+            if constexpr(std::is_same_v<T,float>) {
+                const __m256i index=_mm256_setr_epi32(
+                    static_cast<int>(0*k),static_cast<int>(1*k),static_cast<int>(2*k),static_cast<int>(3*k),
+                    static_cast<int>(4*k),static_cast<int>(5*k),static_cast<int>(6*k),static_cast<int>(7*k));
+                __m256 acc0=_mm256_setzero_ps(), acc1=_mm256_setzero_ps();
+                const T* rhs=bp+j*k;
+                for(std::size_t p=0;p<k;++p) {
+                    const __m256 b=_mm256_i32gather_ps(rhs+p,index,4);
+                    acc0=_mm256_fmadd_ps(_mm256_set1_ps(ap[i*k+p]),b,acc0);
+                    if(two) acc1=_mm256_fmadd_ps(_mm256_set1_ps(ap[(i+1)*k+p]),b,acc1);
+                }
+                _mm256_storeu_ps(cp+i*n+j,acc0);
+                if(two) _mm256_storeu_ps(cp+(i+1)*n+j,acc1);
+            } else {
+                const __m128i index=_mm_setr_epi32(
+                    static_cast<int>(0*k),static_cast<int>(1*k),
+                    static_cast<int>(2*k),static_cast<int>(3*k));
+                __m256d acc0=_mm256_setzero_pd(), acc1=_mm256_setzero_pd();
+                const T* rhs=bp+j*k;
+                for(std::size_t p=0;p<k;++p) {
+                    const __m256d b=_mm256_i32gather_pd(rhs+p,index,8);
+                    acc0=_mm256_fmadd_pd(_mm256_set1_pd(ap[i*k+p]),b,acc0);
+                    if(two) acc1=_mm256_fmadd_pd(_mm256_set1_pd(ap[(i+1)*k+p]),b,acc1);
+                }
+                _mm256_storeu_pd(cp+i*n+j,acc0);
+                if(two) _mm256_storeu_pd(cp+(i+1)*n+j,acc1);
+            }
+        }
+        // Scalar tail: no temporary arrays; benchmark shapes use full SIMD tiles.
+        for(;j<n;++j) {
+            T x0{},x1{};
+            for(std::size_t p=0;p<k;++p) {
+                const T b=bp[j*k+p];
+                x0+=ap[i*k+p]*b;
+                if(two) x1+=ap[(i+1)*k+p]*b;
+            }
+            cp[i*n+j]=x0;
+            if(two) cp[(i+1)*n+j]=x1;
+        }
+    }
+    return out;
+}
+
+template<class T>
+int run(std::size_t m,std::size_t k,std::size_t n,const std::string& path,bool register_mode) {
     auto a=matrix<T>(m,k,11); auto rhs=matrix<T>(n,k,17); auto bt=rhs.transpose();
-    auto kernel=[&]{return microkernel_2xN(a,bt);};
+    auto kernel=[&]{return register_mode ? microkernel_register_gather_2xN(a,bt) : microkernel_2xN(a,bt);};
     (void)kernel();
     auto t0=clock_type::now(); auto out=kernel(); auto t1=clock_type::now();
     const double us=std::chrono::duration<double,std::micro>(t1-t0).count();
@@ -104,7 +168,9 @@ int run(std::size_t m,std::size_t k,std::size_t n,const std::string& path) {
     if(!f) throw std::runtime_error("cannot open output");
     f.write(reinterpret_cast<const char*>(out.data_ptr()),static_cast<std::streamsize>(out.size()*sizeof(T)));
     if(!f) throw std::runtime_error("cannot write output");
-    std::cout<<std::setprecision(12)<<"{\"kernel\":\"microkernel_2x"<<(std::is_same_v<T,float>?8:4)
+    std::cout<<std::setprecision(12)<<"{\"kernel\":\""
+      <<(register_mode ? "register_gather_2x" : "microkernel_2x")
+      <<(std::is_same_v<T,float>?8:4)
       <<"\",\"dtype\":\""<<(sizeof(T)==4?"f32":"f64")<<"\",\"m\":"<<m<<",\"k\":"<<k
       <<",\"n\":"<<n<<",\"elapsed_us\":"<<us<<",\"output_allocation_timed\":true}\n";
     return 0;
@@ -112,12 +178,12 @@ int run(std::size_t m,std::size_t k,std::size_t n,const std::string& path) {
 }
 int main(int argc,char**argv) {
     try {
-        if(argc!=7 || std::string(argv[1])!="--run") {
-            std::cerr<<"usage: benchmark_matmul_haswell_microkernel --run f32|f64 M K N output.bin\n"; return 2;
+        if(argc!=7 || (std::string(argv[1])!="--run" && std::string(argv[1])!="--run-register")) {
+            std::cerr<<"usage: benchmark_matmul_haswell_microkernel --run|--run-register f32|f64 M K N output.bin\n"; return 2;
         }
         auto m=std::stoull(argv[3]),k=std::stoull(argv[4]),n=std::stoull(argv[5]);
-        if(argv[2]==std::string("f32")) return run<float>(m,k,n,argv[6]);
-        if(argv[2]==std::string("f64")) return run<double>(m,k,n,argv[6]);
+        if(argv[2]==std::string("f32")) return run<float>(m,k,n,argv[6],std::string(argv[1])=="--run-register");
+        if(argv[2]==std::string("f64")) return run<double>(m,k,n,argv[6],std::string(argv[1])=="--run-register");
         throw std::runtime_error("dtype must be f32 or f64");
     } catch(const std::exception&e) { std::cerr<<e.what()<<'\n'; return 1; }
 }
