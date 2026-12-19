@@ -4,7 +4,8 @@ import argparse, json, pathlib, statistics, subprocess, tempfile, time
 import numpy as np
 from threadpoolctl import threadpool_info, threadpool_limits
 
-SHAPES=((384,256,384),(512,384,512),(768,512,768),(1024,768,1024))
+SHAPES=((384,256,384),(512,384,512),(768,512,768),(1024,768,1024),(383,255,383),(385,257,385))
+EDGE_SHAPES=((1,1,1),(1,7,9),(3,9,7),(5,1,3),(2,0,3),(2,3,0),(0,3,2),(0,0,0))
 def matrices(dtype,m,k,n):
     def make(r,c,s):
         x=np.arange(r*c,dtype=np.int64)
@@ -24,6 +25,7 @@ def main():
     ap.add_argument("--haswell-binary",required=True)
     ap.add_argument("--microkernel-binary",required=True)
     ap.add_argument("--rounds",type=int,default=9)
+    ap.add_argument("--skip-edge-cases",action="store_true",help="skip tiny and zero-size correctness cases")
     a=ap.parse_args()
     if a.rounds<5: raise SystemExit("--rounds must be >=5")
     with threadpool_limits(limits=1):
@@ -51,9 +53,11 @@ def main():
                                 t=time.perf_counter_ns(); result=x@y
                                 v=(time.perf_counter_ns()-t)/1000
                             samples[z].append(v)
-                    got=np.fromfile(path,dtype=dt).reshape(m,n); expected=x@y
-                    ae=float(np.max(np.abs(got-expected)))
-                    re=float(np.max(np.abs(got-expected)/np.maximum(np.abs(expected),np.finfo(dt).tiny)))
+                    raw=np.fromfile(path,dtype=dt)
+                    if raw.size != m*n: raise RuntimeError(f"wrong output size: {raw.size} != {m*n}")
+                    got=raw.reshape(m,n); expected=x@y
+                    ae=float(np.max(np.abs(got-expected))) if got.size else 0.0
+                    re=float(np.max(np.abs(got-expected)/np.maximum(np.abs(expected),np.finfo(dt).tiny))) if got.size else 0.0
                     if not np.allclose(got,expected,rtol=5e-5 if dt==np.float32 else 1e-12,
                                        atol=5e-6 if dt==np.float32 else 1e-13):
                         raise RuntimeError(f"numerical mismatch {dn} {m}x{k}x{n}")
@@ -70,4 +74,29 @@ def main():
                       "register_dot_2x2_over_numpy":med["register_dot_2x2"]/med["numpy"],
                       "max_abs_error":ae,"max_rel_error":re,"samples_us":samples}),flush=True)
                 finally: pathlib.Path(path).unlink(missing_ok=True)
+            if not a.skip_edge_cases:
+                for m,k,n in EDGE_SHAPES:
+                    x,y=matrices(dt,m,k,n); expected=x@y
+                    with tempfile.NamedTemporaryFile(delete=False) as f: path=f.name
+                    try:
+                        # Correctness only: process startup dominates tiny/empty cases.
+                        tile_us=run(a.microkernel_binary,"tile",dn,m,k,n,path)
+                        raw=np.fromfile(path,dtype=dt)
+                        if raw.size != m*n: raise RuntimeError(f"tile output size mismatch for {dn} {m}x{k}x{n}")
+                        got=raw.reshape(m,n)
+                        if not np.allclose(got,expected,rtol=5e-5 if dt==np.float32 else 1e-12,
+                                           atol=5e-6 if dt==np.float32 else 1e-13):
+                            raise RuntimeError(f"tile numerical mismatch {dn} {m}x{k}x{n}")
+                        generic_us=run(a.generic_binary,"scalar",dn,m,k,n,path)
+                        raw=np.fromfile(path,dtype=dt)
+                        if raw.size != m*n: raise RuntimeError(f"generic output size mismatch for {dn} {m}x{k}x{n}")
+                        ref=raw.reshape(m,n)
+                        if not np.allclose(ref,expected,rtol=5e-5 if dt==np.float32 else 1e-12,
+                                           atol=5e-6 if dt==np.float32 else 1e-13):
+                            raise RuntimeError(f"generic numerical mismatch {dn} {m}x{k}x{n}")
+                        print(json.dumps({"edge_case":True,"dtype":dn,"shape":[m,k,n],
+                          "register_dot_2x2_us":tile_us,"generic_us":generic_us,
+                          "output_elements":m*n,
+                          "max_abs_error":float(np.max(np.abs(got-expected))) if got.size else 0.0}),flush=True)
+                    finally: pathlib.Path(path).unlink(missing_ok=True)
 if __name__=="__main__": main()
