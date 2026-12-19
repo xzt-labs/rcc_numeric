@@ -59,6 +59,8 @@ OpenBLAS source.
 - Accumulators remain in registers for the complete K panel; there is no
   horizontal reduction over K.
 - A and B panels are packed once per macro tile and scratch buffers are reused.
+- The pack loops traverse each source row/column contiguously before writing the
+  transposed panel layout consumed by the microkernel.
 - The outer loop order is N panel -> K panel -> M panel, matching the broad
   organization of the OpenBLAS Level-3 driver.
 - K is blocked, and later K panels accumulate into the existing output tile.
