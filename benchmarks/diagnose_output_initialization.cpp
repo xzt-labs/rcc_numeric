@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -72,6 +73,11 @@ void run(const char* dtype, std::size_t rows, std::size_t columns) {
         (void)last;
     });
 
+    const double raw_uninitialized_allocation = measure_median_us([&] {
+        std::unique_ptr<T[]> temporary(new T[count]);
+        (void)temporary;
+    });
+
     const double kernel_only = measure_median_us([&] {
         rcc::detail::matrix_binary_kernel<T>(
             plan,
@@ -99,6 +105,7 @@ void run(const char* dtype, std::size_t rows, std::size_t columns) {
               << std::fixed << std::setprecision(2)
               << tensor_allocation << ','
               << vector_allocation << ','
+              << raw_uninitialized_allocation << ','
               << kernel_only << ','
               << full_operation << '\n';
 }
