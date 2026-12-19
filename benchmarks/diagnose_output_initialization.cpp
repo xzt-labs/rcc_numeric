@@ -16,7 +16,7 @@ using Clock = std::chrono::steady_clock;
 template <typename Function>
 double measure_median_us(Function&& function) {
     constexpr int warmups = 3;
-    constexpr int repeats =  nine;
+    constexpr int repeats =  9;
     for (int i = 0; i < warmups; ++i) function();
 
     std::vector<double> samples;
@@ -53,7 +53,7 @@ void run(const char* dtype, std::size_t rows, std::size_t columns) {
         }}
     );
 
-    // Reserve and initialize the output before timing the kernel-only path.
+    // Allocate output before timing the kernel-only path.
     std::vector<T> output(count);
 
     const double tensor_allocation = measure_median_us([&] {
