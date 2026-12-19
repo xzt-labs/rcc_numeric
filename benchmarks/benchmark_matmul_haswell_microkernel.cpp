@@ -289,7 +289,7 @@ int main(int argc,char**argv) {
         }
         auto m=std::stoull(argv[3]),k=std::stoull(argv[4]),n=std::stoull(argv[5]);
         if(argv[2]==std::string("f32")) return run<float>(m,k,n,argv[6],std::string(argv[1])=="--run-tile" ? 2 : (std::string(argv[1])=="--run-register" ? 1 : 0));
-        if(argv[2]==std::string("f64")) return run<double>(m,k,n,argv[6],std::string(argv[1])=="--run-register");
+        if(argv[2]==std::string("f64")) return run<double>(m,k,n,argv[6],std::string(argv[1])=="--run-tile" ? 2 : (std::string(argv[1])=="--run-register" ? 1 : 0));
         throw std::runtime_error("dtype must be f32 or f64");
     } catch(const std::exception&e) { std::cerr<<e.what()<<'\n'; return 1; }
 }
