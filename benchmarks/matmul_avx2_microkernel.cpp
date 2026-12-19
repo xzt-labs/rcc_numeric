@@ -8,6 +8,7 @@
 #include <iostream>
 #include <limits>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -50,10 +51,12 @@ void microkernel_4x8_f32(const float* a, const float* b, float* c,
             _mm256_storeu_ps(c + (i + 3) * n + j, acc3);
         }
     }
-    // Scalar edge handling for incomplete 4x8 tiles.
+    // Scalar edge handling outside the aligned full-tile region.
+    const std::size_t covered_m = m - (m % MR);
+    const std::size_t covered_n = n - (n % NR);
     for (std::size_t r = 0; r < m; ++r)
         for (std::size_t col = 0; col < n; ++col) {
-            if (r + MR <= m && col + NR <= n) continue;
+            if (r < covered_m && col < covered_n) continue;
             float sum = 0.0f;
             for (std::size_t p = 0; p < k; ++p)
                 sum += a[r * k + p] * b[p * n + col];
@@ -85,9 +88,11 @@ void microkernel_4x4_f64(const double* a, const double* b, double* c,
             _mm256_storeu_pd(c + (i + 3) * n + j, acc3);
         }
     }
+    const std::size_t covered_m = m - (m % MR);
+    const std::size_t covered_n = n - (n % NR);
     for (std::size_t r = 0; r < m; ++r)
         for (std::size_t col = 0; col < n; ++col) {
-            if (r + MR <= m && col + NR <= n) continue;
+            if (r < covered_m && col < covered_n) continue;
             double sum = 0.0;
             for (std::size_t p = 0; p < k; ++p)
                 sum += a[r * k + p] * b[p * n + col];
@@ -106,6 +111,8 @@ double checksum(const std::vector<T>& values) {
 template <typename T, typename Function>
 double measure(Function&& fn, std::vector<T>& output, int rounds = 5) {
     std::vector<double> samples;
+    std::fill(output.begin(), output.end(), T{0});
+    fn(); // warmup outside timed samples
     for (int round = 0; round < rounds; ++round) {
         std::fill(output.begin(), output.end(), T{0});
         const auto start = Clock::now();
