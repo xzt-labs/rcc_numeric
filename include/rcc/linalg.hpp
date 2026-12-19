@@ -559,74 +559,169 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
     auto output_shape = batch_shape;
     if (!left_vector) output_shape.push_back(m);
     if (!right_vector) output_shape.push_back(n);
-    Tensor<Out> result(output_shape);
 
-    // Fast row-major path for the common 2D case. A Fortran-contiguous
-    // RHS (for example, a transpose view) is materialized once into row-major
-    // storage instead of falling through to the generic index-vector path,
-    // which constructs coordinate vectors for every multiply-accumulate.
+    // Every non-empty output is written by the kernels below when k > 0.
+    // Avoid a redundant zero-fill pass; retain zero-initialized storage for
+    // the mathematically empty reduction (k == 0).
+    Tensor<Out> result = k == 0
+        ? Tensor<Out>(output_shape)
+        : detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
+    if (result.size() == 0 || k == 0) return result;
+
+    // Keep the cache-friendly i-p-j loop for the common contiguous 2D case.
+    // A transposed RHS is no longer materialized: it falls through to the
+    // stride-aware kernel below.
     if (left_rank == 2 && right_rank == 2 &&
-        left.is_contiguous() &&
-        (right.is_contiguous() || right.is_fortran_contiguous())) {
-        const Tensor<B> right_contiguous =
-            right.is_contiguous() ? right : right.contiguous();
+        left.is_contiguous() && right.is_contiguous()) {
         const A* left_data = left.data_ptr();
-        const B* right_data = right_contiguous.data_ptr();
+        const B* right_data = right.data_ptr();
         Out* output_data = result.data_ptr();
         for (std::size_t i = 0; i < m; ++i) {
             for (std::size_t p = 0; p < k; ++p) {
                 const Out left_value =
                     static_cast<Out>(left_data[i * k + p]);
+                const B* right_row = right_data + p * n;
                 for (std::size_t j = 0; j < n; ++j) {
                     const Out product = checked_multiply_value(
-                        left_value,
-                        static_cast<Out>(right_data[p * n + j])
+                        left_value, static_cast<Out>(right_row[j])
                     );
-                    output_data[i * n + j] = checked_add_value(
-                        output_data[i * n + j], product
-                    );
+                    // Preserve the original +0 accumulator semantics (also
+                    // for signed zero) while writing the first term directly.
+                    output_data[i * n + j] = p == 0
+                        ? checked_add_value(Out{0}, product)
+                        : checked_add_value(output_data[i * n + j], product);
                 }
             }
         }
         return result;
     }
 
-    const auto batch_count = checked_product(batch_shape);
-    for (std::size_t batch = 0; batch < batch_count; ++batch) {
-        const auto batch_index = unravel_index(batch, batch_shape);
-        const auto left_batch_index = broadcast_index(
-            batch_index, left_batch_shape
+    // Prepare batch offsets once. Matrix coordinates are then expressed as
+    // affine stride arithmetic; no index vectors or checked Tensor::at()
+    // calls are constructed inside the multiply-accumulate loop.
+    const auto& left_layout = detail::TensorAccess<A>::layout(left);
+    const auto& right_layout = detail::TensorAccess<B>::layout(right);
+    const auto left_batch_rank = left_batch_shape.size();
+    const auto right_batch_rank = right_batch_shape.size();
+
+    std::vector<std::ptrdiff_t> left_batch_strides(
+        left_layout.strides().begin(),
+        left_layout.strides().begin() +
+            static_cast<std::ptrdiff_t>(left_batch_rank)
+    );
+    std::vector<std::ptrdiff_t> right_batch_strides(
+        right_layout.strides().begin(),
+        right_layout.strides().begin() +
+            static_cast<std::ptrdiff_t>(right_batch_rank)
+    );
+    const detail::TensorLayout left_batch_layout(
+        left_batch_shape, std::move(left_batch_strides), left_layout.offset()
+    );
+    const detail::TensorLayout right_batch_layout(
+        right_batch_shape, std::move(right_batch_strides), right_layout.offset()
+    );
+
+    const auto batch_plan = detail::IterationPlan<2>::make(
+        batch_shape,
+        std::array<detail::IterationOperand, 2>{{
+            {&left_batch_layout, sizeof(A),
+             detail::TensorAccess<A>::storage_size(left)},
+            {&right_batch_layout, sizeof(B),
+             detail::TensorAccess<B>::storage_size(right)}
+        }}
+    );
+
+    const A* left_storage = detail::TensorAccess<A>::storage_data(left);
+    const B* right_storage = detail::TensorAccess<B>::storage_data(right);
+    Out* output_storage = result.data_ptr();
+
+    const std::size_t left_row_stride = left_vector
+        ? 0
+        : static_cast<std::size_t>(
+            left_layout.strides()[left_rank - 2] /
+            static_cast<std::ptrdiff_t>(sizeof(A))
         );
-        const auto right_batch_index = broadcast_index(
-            batch_index, right_batch_shape
+    const std::size_t left_column_stride = static_cast<std::size_t>(
+        left_layout.strides()[left_rank - 1] /
+        static_cast<std::ptrdiff_t>(sizeof(A))
+    );
+    const std::size_t right_row_stride = right_vector
+        ? static_cast<std::size_t>(
+            right_layout.strides()[0] /
+            static_cast<std::ptrdiff_t>(sizeof(B))
+        )
+        : static_cast<std::size_t>(
+            right_layout.strides()[right_rank - 2] /
+            static_cast<std::ptrdiff_t>(sizeof(B))
+        );
+    const std::size_t right_column_stride = right_vector
+        ? 0
+        : static_cast<std::size_t>(
+            right_layout.strides()[right_rank - 1] /
+            static_cast<std::ptrdiff_t>(sizeof(B))
         );
 
+    batch_plan.for_each([&](std::size_t batch,
+                            const detail::IterationPlan<2>::OperandOffsets& offsets) {
+        const A* left_batch = left_storage + static_cast<std::size_t>(offsets[0]);
+        const B* right_batch = right_storage + static_cast<std::size_t>(offsets[1]);
+        Out* output_batch = output_storage + batch * (m * n);
+
+        if (right_column_stride == 1) {
+            // Unit-stride RHS columns: reuse each left value across a
+            // contiguous output row and let the compiler vectorize j.
+            for (std::size_t i = 0; i < m; ++i) {
+                const auto left_row_offset = left_vector
+                    ? std::size_t{0}
+                    : i * left_row_stride;
+                Out* output_row = output_batch + i * n;
+                for (std::size_t p = 0; p < k; ++p) {
+                    const Out left_value = static_cast<Out>(
+                        left_batch[left_row_offset + p * left_column_stride]
+                    );
+                    const B* right_row = right_batch + p * right_row_stride;
+                    for (std::size_t j = 0; j < n; ++j) {
+                        const Out product = checked_multiply_value(
+                            left_value, static_cast<Out>(right_row[j])
+                        );
+                        output_row[j] = p == 0
+                            ? checked_add_value(Out{0}, product)
+                            : checked_add_value(output_row[j], product);
+                    }
+                }
+            }
+            return;
+        }
+
+        // Non-unit RHS columns (including transpose views): keep each output
+        // accumulator local and store it once after the ascending-p reduction.
         for (std::size_t i = 0; i < m; ++i) {
+            const auto left_row_offset = left_vector
+                ? std::size_t{0}
+                : i * left_row_stride;
             for (std::size_t j = 0; j < n; ++j) {
                 Out accumulator = Out{0};
+                const auto right_column_offset =
+                    j * right_column_stride;
                 for (std::size_t p = 0; p < k; ++p) {
-                    auto left_index = left_batch_index;
-                    if (!left_vector) left_index.push_back(i);
-                    left_index.push_back(p);
-
-                    auto right_index = right_batch_index;
-                    right_index.push_back(p);
-                    if (!right_vector) right_index.push_back(j);
-
-                    const Out product = checked_multiply_value(
-                        static_cast<Out>(left.at(left_index)),
-                        static_cast<Out>(right.at(right_index))
+                    const Out left_value = static_cast<Out>(
+                        left_batch[left_row_offset + p * left_column_stride]
                     );
-                    accumulator = checked_add_value(accumulator, product);
+                    const Out right_value = static_cast<Out>(
+                        right_batch[
+                            p * right_row_stride +
+                            right_column_offset
+                        ]
+                    );
+                    accumulator = checked_add_value(
+                        accumulator,
+                        checked_multiply_value(left_value, right_value)
+                    );
                 }
-
-                auto output_index = batch_index;
-                if (!left_vector) output_index.push_back(i);
-                if (!right_vector) output_index.push_back(j);
-                result.at(output_index) = accumulator;
+                output_batch[i * n + j] = accumulator;
             }
         }
-    }
+    });
     return result;
 }
 

@@ -297,6 +297,47 @@ int main() {
         }
     }
 
+    // The stride-aware path must retain checked integer multiply/add.
+    const auto int64_max = std::numeric_limits<std::int64_t>::max();
+    Tensor<std::int64_t> overflow_left({1, 2}, {int64_max, 1});
+    Tensor<std::int64_t> overflow_product_rhs({1, 2}, {2, 0});
+    bool multiplication_overflow_caught = false;
+    try {
+        (void)matmul(overflow_left, overflow_product_rhs.transpose());
+    } catch (const std::overflow_error&) {
+        multiplication_overflow_caught = true;
+    }
+    assert(multiplication_overflow_caught);
+
+    Tensor<std::int64_t> overflow_sum_rhs({1, 2}, {1, 1});
+    bool accumulation_overflow_caught = false;
+    try {
+        (void)matmul(overflow_left, overflow_sum_rhs.transpose());
+    } catch (const std::overflow_error&) {
+        accumulation_overflow_caught = true;
+    }
+    assert(accumulation_overflow_caught);
+    // A zero-length reduction dimension must still produce initialized zeros.
+    Tensor<float> empty_inner_left({2, 0});
+    Tensor<float> empty_inner_right({0, 3});
+    const auto empty_inner_product = matmul(
+        empty_inner_left, empty_inner_right
+    );
+    assert(empty_inner_product.shape() ==
+           std::vector<std::size_t>({2, 3}));
+    for (std::size_t i = 0; i < empty_inner_product.size(); ++i)
+        assert(empty_inner_product.data_ptr()[i] == 0.0f);
+
+    // The first product is combined with +0 exactly as in the previous
+    // zero-initialized output path, preserving IEEE signed-zero behavior.
+    Tensor<float> negative_zero_left({1, 1}, {-0.0f});
+    Tensor<float> positive_one({1, 1}, {1.0f});
+    const auto signed_zero_product = matmul(
+        negative_zero_left, positive_one
+    );
+    assert(signed_zero_product.at({0, 0}) == 0.0f);
+    assert(!std::signbit(signed_zero_product.at({0, 0})));
+
     // Vector/vector, vector/matrix and matrix/vector promotion.
     Tensor<float> vector({3}, {1, 2, 3});
     auto dot_product = matmul(vector, vector);
