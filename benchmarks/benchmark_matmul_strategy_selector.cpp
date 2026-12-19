@@ -139,6 +139,7 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     auto direct = [&] { return direct_transposed(left, right); };
     auto rows2 = [&] { return row_blocked_transposed<T, 2>(left, right); };
     auto rows4 = [&] { return row_blocked_transposed<T, 4>(left, right); };
+    auto rows6 = [&] { return row_blocked_transposed<T, 6>(left, right); };
     auto rows8 = [&] { return row_blocked_transposed<T, 8>(left, right); };
     auto selected = [&]() {
         // Recompute exactly once per operation. This puts selector overhead
@@ -148,6 +149,7 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         switch (selection.strategy) {
         case rcc_bench::TransposedRhsStrategy::rows2: return rows2();
         case rcc_bench::TransposedRhsStrategy::rows4: return rows4();
+        case rcc_bench::TransposedRhsStrategy::rows6: return rows6();
         case rcc_bench::TransposedRhsStrategy::rows8: return rows8();
         default: return direct();
         }
@@ -161,12 +163,13 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         (void)direct();
         (void)rows2();
         (void)rows4();
+        (void)rows6();
         (void)rows8();
         (void)selected();
     }
 
     std::vector<double> production_times, direct_times;
-    std::vector<double> r2_times, r4_times, r8_times, selected_times;
+    std::vector<double> r2_times, r4_times, r6_times, r8_times, selected_times;
     for (int round = 0; round < rounds; ++round) {
         for (int rep = 0; rep < repetitions; ++rep) {
             switch ((round + rep) % 6) {
@@ -200,14 +203,16 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
 
     const auto result2 = rows2();
     const auto result4 = rows4();
+    const auto result6 = rows6();
     const auto result8 = rows8();
     const auto selected_result = selected();
     const double direct_error = max_error(reference, direct());
     const double error2 = max_error(reference, result2);
     const double error4 = max_error(reference, result4);
+    const double error6 = max_error(reference, result6);
     const double error8 = max_error(reference, result8);
     const double selected_error = max_error(reference, selected_result);
-    if (direct_error != 0.0 || error2 != 0.0 || error4 != 0.0 ||
+    if (direct_error != 0.0 || error2 != 0.0 || error4 != 0.0 || error6 != 0.0 ||
         error8 != 0.0 || selected_error != 0.0)
         throw std::runtime_error("strategy candidate changed a matmul result");
 
@@ -215,11 +220,13 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     const double direct_us = median(direct_times);
     const double r2_us = median(r2_times);
     const double r4_us = median(r4_times);
+    const double r6_us = median(r6_times);
     const double r8_us = median(r8_times);
     const double selected_us = median(selected_times);
     const char* strategy =
         reported_selection.strategy == rcc_bench::TransposedRhsStrategy::rows2 ? "rows2" :
         reported_selection.strategy == rcc_bench::TransposedRhsStrategy::rows4 ? "rows4" :
+        reported_selection.strategy == rcc_bench::TransposedRhsStrategy::rows6 ? "rows6" :
         reported_selection.strategy == rcc_bench::TransposedRhsStrategy::rows8 ? "rows8" :
         "direct";
 
@@ -231,12 +238,14 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         << ",\"direct_us\":" << direct_us
         << ",\"rows2_us\":" << r2_us
         << ",\"rows4_us\":" << r4_us
+        << ",\"rows6_us\":" << r6_us
         << ",\"rows8_us\":" << r8_us
         << ",\"selected_us\":" << selected_us
         << ",\"selected_over_production\":" << selected_us / production_us
         << ",\"direct_error\":" << direct_error
         << ",\"error_rows2\":" << error2
         << ",\"error_rows4\":" << error4
+        << ",\"error_rows6\":" << error6
         << ",\"error_rows8\":" << error8
         << ",\"selected_error\":" << selected_error << "}\n";
 }
@@ -275,7 +284,12 @@ int main() {
     for (const auto& shape : {std::array<std::size_t, 3>{48, 64, 40},
                               std::array<std::size_t, 3>{96, 96, 80},
                               std::array<std::size_t, 3>{160, 160, 128},
-                              std::array<std::size_t, 3>{256, 256, 192}}) {
+                              std::array<std::size_t, 3>{256, 256, 192},
+                              std::array<std::size_t, 3>{7, 9, 5},
+                              std::array<std::size_t, 3>{13, 17, 11},
+                              std::array<std::size_t, 3>{31, 37, 29},
+                              std::array<std::size_t, 3>{65, 67, 63},
+                              std::array<std::size_t, 3>{128, 96, 80}}) {
         run_case<float>(shape[0], shape[1], shape[2]);
         run_case<double>(shape[0], shape[1], shape[2]);
     }
