@@ -430,6 +430,84 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         << ",\"selected_error\":" << selected_error << "}\n";
 }
 
+
+template <typename T>
+void run_large_case(std::size_t m, std::size_t k, std::size_t n) {
+    const auto left = make_matrix<T>(m, k, 11);
+    const auto rhs_storage = make_matrix<T>(n, k, 17);
+    const auto right = rhs_storage.transpose();
+    const auto reference = rcc::matmul(left, right);
+
+    auto production = [&] { return rcc::matmul(left, right); };
+    auto split_tail = [&] { return row_blocked_transposed<T, 8>(left, right); };
+    auto register_blocked = [&] { return row_blocked_register_transposed(left, right); };
+
+    // One warmup per implementation; the three measured rounds rotate order.
+    (void)production();
+    (void)split_tail();
+    (void)register_blocked();
+
+    std::vector<double> production_times, split_times, register_times;
+    for (int round = 0; round < 3; ++round) {
+        switch (round % 3) {
+        case 0:
+            production_times.push_back(time_once(production));
+            split_times.push_back(time_once(split_tail));
+            register_times.push_back(time_once(register_blocked));
+            break;
+        case 1:
+            split_times.push_back(time_once(split_tail));
+            register_times.push_back(time_once(register_blocked));
+            production_times.push_back(time_once(production));
+            break;
+        default:
+            register_times.push_back(time_once(register_blocked));
+            production_times.push_back(time_once(production));
+            split_times.push_back(time_once(split_tail));
+            break;
+        }
+    }
+
+    const auto split_result = split_tail();
+    const auto register_result = register_blocked();
+    const double split_error = max_error(reference, split_result);
+    const double register_error = max_error(reference, register_result);
+    if (split_error != 0.0 || register_error != 0.0)
+        throw std::runtime_error("large-shape candidate changed a matmul result");
+
+    const double production_us = median(production_times);
+    const double split_us = median(split_times);
+    const double register_us = median(register_times);
+    std::cout << std::setprecision(9)
+        << "{\"mode\":\"large\",\"dtype\":\""
+        << (sizeof(T) == 4 ? "float32" : "float64")
+        << "\",\"m\":" << m << ",\"k\":" << k << ",\"n\":" << n
+        << ",\"samples_per_strategy\":3"
+        << ",\"production_us\":" << production_us
+        << ",\"rows8_split_tail_us\":" << split_us
+        << ",\"rows8_register_us\":" << register_us
+        << ",\"register_over_split_tail\":" << register_us / split_us
+        << ",\"register_over_production\":" << register_us / production_us
+        << ",\"error_rows8_split_tail\":" << split_error
+        << ",\"error_rows8_register\":" << register_error << "}\n";
+}
+
+void run_large_suite() {
+    std::cout << "Large-shape focused comparison: production vs rows8_split_tail vs "
+                 "rows8_register; 3 samples per strategy, rotating order; "
+                 "timing includes output allocation.\n";
+    constexpr std::array<std::array<std::size_t, 3>, 4> shapes{{
+        {{384, 256, 384}},
+        {{512, 384, 512}},
+        {{768, 512, 768}},
+        {{1024, 768, 1024}}
+    }};
+    for (const auto& shape : shapes) {
+        run_large_case<float>(shape[0], shape[1], shape[2]);
+        run_large_case<double>(shape[0], shape[1], shape[2]);
+    }
+}
+
 void measure_selector_cost() {
     constexpr std::size_t iterations = 4000000;
     std::uint64_t local_sink = 0;
@@ -455,7 +533,12 @@ void measure_selector_cost() {
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    const bool large_only = argc == 2 && std::string(argv[1]) == "--large-only";
+    if (argc > 2 || (argc == 2 && !large_only)) {
+        std::cerr << "usage: benchmark_matmul_strategy_selector [--large-only]\\n";
+        return 2;
+    }
     static_assert(noexcept(rcc_bench::select_transposed_rhs_strategy(
         1, 1, 1, sizeof(float))));
     std::cout << "RCC simulated matmul strategy selector; timing includes output allocation; "
@@ -464,6 +547,11 @@ int main() {
     validate_numerical_edges<float>();
     validate_numerical_edges<double>();
     std::cout << "numerical_edge_cases=18_per_dtype; total=36; comparison=IEEE-aware_exact\\n";
+    if (large_only) {
+        run_large_suite();
+        std::cout << "sink=" << selector_sink << '\\n';
+        return 0;
+    }
     for (const auto& shape : {std::array<std::size_t, 3>{48, 64, 40},
                               std::array<std::size_t, 3>{96, 96, 80},
                               std::array<std::size_t, 3>{160, 160, 128},
