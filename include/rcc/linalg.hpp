@@ -124,7 +124,7 @@ inline std::size_t normalize_reduction_axis(
 template<typename T>
 Tensor<sum_dtype_t<T>> sum(const Tensor<T>& input) {
     using Out = sum_dtype_t<T>;
-    Tensor<Out> result({});
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
     Out total = Out{0};
     detail::for_each_logical_value(input, [&](T value) {
         total = checked_add_value(total, static_cast<Out>(value));
@@ -148,7 +148,9 @@ Tensor<sum_dtype_t<T>> sum(
     auto output_shape = input.shape();
     const auto reduction_size = output_shape[selected];
     output_shape.erase(output_shape.begin() + static_cast<std::ptrdiff_t>(selected));
-    Tensor<Out> result(output_shape);
+    Tensor<Out> result = reduction_size == 0
+        ? Tensor<Out>(output_shape)
+        : detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
 
     Out* output_data = result.data_ptr();
     detail::for_each_reduction_slice(
@@ -169,23 +171,29 @@ Tensor<sum_dtype_t<T>> sum(
     return result;
 }
 
-template<typename Out>
-Out stable_mean_values(const std::vector<Out>& values) {
-    if (values.empty())
+// Visit-based reductions avoid materializing a temporary vector. The
+// visitor can traverse contiguous storage or a prepared strided view.
+template<typename Out, typename VisitValues>
+Out stable_mean_from_visits(std::size_t count, VisitValues&& visit_values) {
+    if (count == 0)
         throw std::domain_error("mean de un conjunto vacio no definida");
     bool positive_infinity = false;
     bool negative_infinity = false;
     Out scale = Out{0};
-    for (const Out value : values) {
-        if (std::isnan(value))
-            return std::numeric_limits<Out>::quiet_NaN();
+    visit_values([&](Out value) {
+        if (std::isnan(value)) {
+            scale = std::numeric_limits<Out>::quiet_NaN();
+            return;
+        }
         if (value == std::numeric_limits<Out>::infinity())
             positive_infinity = true;
         else if (value == -std::numeric_limits<Out>::infinity())
             negative_infinity = true;
         else
             scale = std::max(scale, std::abs(value));
-    }
+    });
+    if (std::isnan(scale))
+        return std::numeric_limits<Out>::quiet_NaN();
     if (positive_infinity && negative_infinity)
         return std::numeric_limits<Out>::quiet_NaN();
     if (positive_infinity) return std::numeric_limits<Out>::infinity();
@@ -193,9 +201,8 @@ Out stable_mean_values(const std::vector<Out>& values) {
     if (scale == Out{0}) return Out{0};
 
     Out scaled_sum = Out{0};
-    for (const Out value : values)
-        scaled_sum += value / scale;
-    return scale * (scaled_sum / static_cast<Out>(values.size()));
+    visit_values([&](Out value) { scaled_sum += value / scale; });
+    return scale * (scaled_sum / static_cast<Out>(count));
 }
 
 template<typename T>
@@ -203,13 +210,13 @@ Tensor<reduction_dtype_t<T>> mean(const Tensor<T>& input) {
     using Out = reduction_dtype_t<T>;
     if (input.size() == 0)
         throw std::domain_error("mean de un tensor vacio no definido");
-    std::vector<Out> values;
-    values.reserve(input.size());
-    detail::for_each_logical_value(input, [&](T value) {
-        values.push_back(static_cast<Out>(value));
-    });
-    Tensor<Out> result({});
-    result.at({}) = stable_mean_values(values);
+    auto visit_values = [&](auto&& visit) {
+        detail::for_each_logical_value(input, [&](T value) {
+            visit(static_cast<Out>(value));
+        });
+    };
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
+    result.at({}) = stable_mean_from_visits<Out>(input.size(), visit_values);
     return result;
 }
 
@@ -230,21 +237,21 @@ Tensor<reduction_dtype_t<T>> mean(
     output_shape.erase(
         output_shape.begin() + static_cast<std::ptrdiff_t>(selected)
     );
-    Tensor<Out> result(output_shape);
-    std::vector<Out> values;
-    values.reserve(reduction_size);
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
     Out* output_data = result.data_ptr();
     detail::for_each_reduction_slice(
         input, selected, reduction_size,
         [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
             const T* storage) {
-            values.clear();
-            for (std::size_t k = 0; k < reduction_size; ++k) {
-                const auto offset = base +
-                    static_cast<std::size_t>(stride) * k;
-                values.push_back(static_cast<Out>(storage[offset]));
-            }
-            output_data[flat] = stable_mean_values(values);
+            auto visit_values = [&](auto&& visit) {
+                for (std::size_t k = 0; k < reduction_size; ++k) {
+                    const auto offset = base +
+                        static_cast<std::size_t>(stride) * k;
+                    visit(static_cast<Out>(storage[offset]));
+                }
+            };
+            output_data[flat] =
+                stable_mean_from_visits<Out>(reduction_size, visit_values);
         }
     );
     return result;
@@ -253,35 +260,41 @@ Tensor<reduction_dtype_t<T>> mean(
 // Variance and standard deviation are accumulated after scaling each
 // reduction slice by its largest absolute finite value. This avoids
 // intermediate overflow for large, finite inputs.
-template<typename Out>
-std::pair<Out, Out> stable_variance_stddev(
-    const std::vector<Out>& values
+template<typename Out, typename VisitValues>
+std::pair<Out, Out> stable_variance_stddev_from_visits(
+    std::size_t count,
+    VisitValues&& visit_values
 ) {
-    if (values.empty())
+    if (count == 0)
         throw std::domain_error("Reduccion estadistica de un conjunto vacio");
 
     Out scale = Out{0};
-    for (const Out value : values) {
+    bool non_finite = false;
+    visit_values([&](Out value) {
         if (!std::isfinite(value)) {
-            const Out nan = std::numeric_limits<Out>::quiet_NaN();
-            return {nan, nan};
+            non_finite = true;
+            return;
         }
         scale = std::max(scale, std::abs(value));
+    });
+    if (non_finite) {
+        const Out nan = std::numeric_limits<Out>::quiet_NaN();
+        return {nan, nan};
     }
     if (scale == Out{0}) return {Out{0}, Out{0}};
 
     Out running_mean = Out{0};
     Out sum_squares = Out{0};
-    for (std::size_t i = 0; i < values.size(); ++i) {
-        const Out value = values[i] / scale;
-        const Out count = static_cast<Out>(i + 1);
+    std::size_t index = 0;
+    visit_values([&](Out raw_value) {
+        const Out value = raw_value / scale;
+        const Out sample_count = static_cast<Out>(++index);
         const Out delta = value - running_mean;
-        running_mean += delta / count;
+        running_mean += delta / sample_count;
         sum_squares += delta * (value - running_mean);
-    }
+    });
 
-    const Out scaled_variance =
-        sum_squares / static_cast<Out>(values.size());
+    const Out scaled_variance = sum_squares / static_cast<Out>(count);
     if (scaled_variance == Out{0}) return {Out{0}, Out{0}};
     const Out deviation = scale * std::sqrt(scaled_variance);
     const Out variance_value = scale * (scale * scaled_variance);
@@ -293,13 +306,14 @@ Tensor<reduction_dtype_t<T>> variance(const Tensor<T>& input) {
     using Out = reduction_dtype_t<T>;
     if (input.size() == 0)
         throw std::domain_error("variance de un tensor vacio no definida");
-    std::vector<Out> values;
-    values.reserve(input.size());
-    detail::for_each_logical_value(input, [&](T value) {
-        values.push_back(static_cast<Out>(value));
-    });
-    Tensor<Out> result({});
-    result.at({}) = stable_variance_stddev(values).first;
+    auto visit_values = [&](auto&& visit) {
+        detail::for_each_logical_value(input, [&](T value) {
+            visit(static_cast<Out>(value));
+        });
+    };
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
+    result.at({}) =
+        stable_variance_stddev_from_visits<Out>(input.size(), visit_values).first;
     return result;
 }
 
@@ -320,21 +334,23 @@ Tensor<reduction_dtype_t<T>> variance(
     output_shape.erase(
         output_shape.begin() + static_cast<std::ptrdiff_t>(selected)
     );
-    Tensor<Out> result(output_shape);
-    std::vector<Out> values;
-    values.reserve(reduction_size);
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
     Out* output_data = result.data_ptr();
     detail::for_each_reduction_slice(
         input, selected, reduction_size,
         [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
             const T* storage) {
-            values.clear();
-            for (std::size_t k = 0; k < reduction_size; ++k) {
-                const auto offset = base +
-                    static_cast<std::size_t>(stride) * k;
-                values.push_back(static_cast<Out>(storage[offset]));
-            }
-            output_data[flat] = stable_variance_stddev(values).first;
+            auto visit_values = [&](auto&& visit) {
+                for (std::size_t k = 0; k < reduction_size; ++k) {
+                    const auto offset = base +
+                        static_cast<std::size_t>(stride) * k;
+                    visit(static_cast<Out>(storage[offset]));
+                }
+            };
+            output_data[flat] =
+                stable_variance_stddev_from_visits<Out>(
+                    reduction_size, visit_values
+                ).first;
         }
     );
     return result;
@@ -345,13 +361,14 @@ auto stddev(const Tensor<T>& input) {
     using Out = reduction_dtype_t<T>;
     if (input.size() == 0)
         throw std::domain_error("stddev de un tensor vacio no definida");
-    std::vector<Out> values;
-    values.reserve(input.size());
-    detail::for_each_logical_value(input, [&](T value) {
-        values.push_back(static_cast<Out>(value));
-    });
-    Tensor<Out> result({});
-    result.at({}) = stable_variance_stddev(values).second;
+    auto visit_values = [&](auto&& visit) {
+        detail::for_each_logical_value(input, [&](T value) {
+            visit(static_cast<Out>(value));
+        });
+    };
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous({});
+    result.at({}) =
+        stable_variance_stddev_from_visits<Out>(input.size(), visit_values).second;
     return result;
 }
 
@@ -369,21 +386,23 @@ auto stddev(const Tensor<T>& input, std::ptrdiff_t axis) {
     output_shape.erase(
         output_shape.begin() + static_cast<std::ptrdiff_t>(selected)
     );
-    Tensor<Out> result(output_shape);
-    std::vector<Out> values;
-    values.reserve(reduction_size);
+    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
     Out* output_data = result.data_ptr();
     detail::for_each_reduction_slice(
         input, selected, reduction_size,
         [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
             const T* storage) {
-            values.clear();
-            for (std::size_t k = 0; k < reduction_size; ++k) {
-                const auto offset = base +
-                    static_cast<std::size_t>(stride) * k;
-                values.push_back(static_cast<Out>(storage[offset]));
-            }
-            output_data[flat] = stable_variance_stddev(values).second;
+            auto visit_values = [&](auto&& visit) {
+                for (std::size_t k = 0; k < reduction_size; ++k) {
+                    const auto offset = base +
+                        static_cast<std::size_t>(stride) * k;
+                    visit(static_cast<Out>(storage[offset]));
+                }
+            };
+            output_data[flat] =
+                stable_variance_stddev_from_visits<Out>(
+                    reduction_size, visit_values
+                ).second;
         }
     );
     return result;
@@ -411,7 +430,7 @@ template<typename T>
 Tensor<T> min(const Tensor<T>& input) {
     if (input.size() == 0)
         throw std::domain_error("min de un tensor vacio no definido");
-    Tensor<T> result({});
+    Tensor<T> result = detail::TensorAccess<T>::make_uninitialized_contiguous({});
     T value{};
     bool first = true;
     detail::for_each_logical_value(input, [&](T current) {
@@ -430,7 +449,7 @@ template<typename T>
 Tensor<T> max(const Tensor<T>& input) {
     if (input.size() == 0)
         throw std::domain_error("max de un tensor vacio no definido");
-    Tensor<T> result({});
+    Tensor<T> result = detail::TensorAccess<T>::make_uninitialized_contiguous({});
     T value{};
     bool first = true;
     detail::for_each_logical_value(input, [&](T current) {
@@ -464,7 +483,7 @@ Tensor<T> reduce_extreme(
     output_shape.erase(
         output_shape.begin() + static_cast<std::ptrdiff_t>(selected)
     );
-    Tensor<T> result(output_shape);
+    Tensor<T> result = detail::TensorAccess<T>::make_uninitialized_contiguous(output_shape);
 
     T* output_data = result.data_ptr();
     detail::for_each_reduction_slice(

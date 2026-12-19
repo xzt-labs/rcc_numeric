@@ -1,3 +1,4 @@
+#include "rcc/detail/iteration_plan.hpp"
 #include "rcc/operations.hpp"
 
 #include <cassert>
@@ -188,6 +189,26 @@ int main() {
     assert(stepped_sum.at({1, 0}) == 8);
     assert(stepped_sum.at({1, 1}) == 12);
 
+    // A two-dimensional stepped view can collapse to one affine axis.
+    // The 2D dispatcher must accept the compacted rank-1 traversal plan.
+    Tensor<float> affine_source(
+        {2, 4}, {1, 2, 3, 4, 5, 6, 7, 8}
+    );
+    const auto affine_view = affine_source.slice(1, 0, 4, 2);
+    const auto affine_sum = add(affine_view, affine_view);
+    assert(affine_sum.shape() == std::vector<std::size_t>({2, 2}));
+    assert(affine_sum.at({0, 0}) == 2);
+    assert(affine_sum.at({0, 1}) == 6);
+    assert(affine_sum.at({1, 0}) == 10);
+    assert(affine_sum.at({1, 1}) == 14);
+
+    // A 1x1 matrix plus a scalar compacts to a scalar traversal plan.
+    Tensor<float> singleton_matrix({1, 1}, {3.0f});
+    Tensor<float> scalar_tensor({}, {4.0f});
+    const auto singleton_sum = add(singleton_matrix, scalar_tensor);
+    assert(singleton_sum.shape() == std::vector<std::size_t>({1, 1}));
+    assert(singleton_sum.at({0, 0}) == 7.0f);
+
     // Iterator-backed binary path: row broadcasting over a transposed
     // view, mixed dtypes and a non-zero backing-storage offset.
     Tensor<double> mixed_row({2}, {100.0, 200.0});
@@ -306,6 +327,38 @@ int main() {
     assert(permuted_sum.at({0, 0, 0}) == 2.0f);
     assert(permuted_sum.at({2, 1, 3}) == 1024.0f);
 
+    // IterationPlan scalar and rank-1 paths avoid allocating an odometer.
+    {
+        using namespace rcc::detail;
+        TensorLayout scalar_layout({}, sizeof(float));
+        const auto scalar_plan = IterationPlan<1>::make(
+            {},
+            std::array<IterationOperand, 1>{{
+                {&scalar_layout, sizeof(float), 1}
+            }}
+        );
+        std::size_t scalar_visits = 0;
+        scalar_plan.for_each([&](std::size_t flat, const auto& offsets) {
+            assert(flat == 0);
+            assert(offsets[0] == 0);
+            ++scalar_visits;
+        });
+        assert(scalar_visits == 1);
+
+        TensorLayout stepped_layout({3}, {2 * static_cast<std::ptrdiff_t>(sizeof(float))}, 1);
+        const auto stepped_plan = IterationPlan<1>::make(
+            {3},
+            std::array<IterationOperand, 1>{{
+                {&stepped_layout, sizeof(float), 6}
+            }}
+        );
+        const std::vector<std::ptrdiff_t> expected_offsets{1, 3, 5};
+        std::vector<std::ptrdiff_t> actual_offsets;
+        stepped_plan.for_each([&](std::size_t, const auto& offsets) {
+            actual_offsets.push_back(offsets[0]);
+        });
+        assert(actual_offsets == expected_offsets);
+    }
     std::cout << "BROADCASTING: OK\n";
     std::cout << "OPERACIONES BINARIAS: OK\n";
     std::cout << "OPERACIONES ESCALAR: OK\n";

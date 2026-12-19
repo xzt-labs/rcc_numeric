@@ -110,16 +110,31 @@ void matrix_binary_kernel(
     if (plan.size() == 0) return;
 
     const auto& shape = plan.shape();
-    const std::size_t rows = shape[0];
-    const std::size_t columns = shape[1];
     const auto& operands = plan.operands();
+    auto&& fn = function;
 
     const A* a_outer = a_storage +
         static_cast<std::size_t>(operands[0].initial_offset);
     const B* b_outer = b_storage +
         static_cast<std::size_t>(operands[1].initial_offset);
 
-    auto&& fn = function;
+    // IterationPlan may compact a 2D output to one traversal axis (or a
+    // scalar when both extents are one). Preserve the matrix kernel's linear
+    // fast path without assuming the prepared plan retains rank two.
+    if (shape.empty()) {
+        output[0] = fn(static_cast<Out>(*a_outer), static_cast<Out>(*b_outer));
+        return;
+    }
+    if (shape.size() == 1) {
+        binary_inner_kernel(
+            plan.size(), a_outer, operands[0].strides[0],
+            b_outer, operands[1].strides[0], output, fn
+        );
+        return;
+    }
+
+    const std::size_t rows = shape[0];
+    const std::size_t columns = shape[1];
     if (fortran_order) {
         Out* output_outer = output;
         for (std::size_t column = 0; column < columns; ++column) {
@@ -202,14 +217,8 @@ void strided_binary_kernel(
             }
 
             coordinates[axis] = 0;
-            if (operands[0].strides[axis] != 0) {
-                a_base -= operands[0].strides[axis] *
-                    static_cast<std::ptrdiff_t>(shape[axis] - 1);
-            }
-            if (operands[1].strides[axis] != 0) {
-                b_base -= operands[1].strides[axis] *
-                    static_cast<std::ptrdiff_t>(shape[axis] - 1);
-            }
+            a_base -= operands[0].rewinds[axis];
+            b_base -= operands[1].rewinds[axis];
         }
     }
 }
