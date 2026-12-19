@@ -536,7 +536,7 @@ void measure_selector_cost() {
 int main(int argc, char** argv) {
     const bool large_only = argc == 2 && std::string(argv[1]) == "--large-only";
     if (argc > 2 || (argc == 2 && !large_only)) {
-        std::cerr << "usage: benchmark_matmul_strategy_selector [--large-only]\\n";
+        std::cerr << "usage: benchmark_matmul_strategy_selector [--large-only]\n";
         return 2;
     }
     static_assert(noexcept(rcc_bench::select_transposed_rhs_strategy(
