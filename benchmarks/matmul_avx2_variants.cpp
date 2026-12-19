@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <type_traits>
 #include <vector>
 
@@ -121,13 +122,13 @@ double median(std::vector<double> samples) {
 }
 
 template <typename T>
-void run_typed_case(std::size_t m, std::size_t k, std::size_t n, const char* type,
+bool run_typed_case(std::size_t m, std::size_t k, std::size_t n, const char* type,
                     const std::vector<T>& a, const std::vector<T>& b,
                     std::array<std::vector<T>, 4>& outputs,
                     const std::array<Kernel<T>, 4>& kernels);
 
 template <typename T>
-void run_case(std::size_t m, std::size_t k, std::size_t n, const char* type) {
+bool run_case(std::size_t m, std::size_t k, std::size_t n, const char* type) {
     std::vector<T> a(m * k), b(k * n);
     std::array<std::vector<T>, 4> outputs = {
         std::vector<T>(m * n), std::vector<T>(m * n),
@@ -143,12 +144,12 @@ void run_case(std::size_t m, std::size_t k, std::size_t n, const char* type) {
         const std::array<Kernel<T>, 4> typed = {
             &baseline_ikj<T>, &microkernel_f32<4>, &microkernel_f32<6>, &microkernel_f32<8>
         };
-        run_typed_case(m, k, n, type, a, b, outputs, typed);
+        return run_typed_case(m, k, n, type, a, b, outputs, typed);
     } else {
         const std::array<Kernel<T>, 4> typed = {
             &baseline_ikj<T>, &microkernel_f64<4>, &microkernel_f64<6>, &microkernel_f64<8>
         };
-        run_typed_case(m, k, n, type, a, b, outputs, typed);
+        return run_typed_case(m, k, n, type, a, b, outputs, typed);
     }
 }
 
@@ -165,14 +166,25 @@ void run_typed_case(std::size_t m, std::size_t k, std::size_t n, const char* typ
     }
     const auto& reference = outputs[0];
     std::array<double, 4> max_abs{}, max_scaled_error{}, checksum_delta{};
+    std::array<bool, 4> passed{};
     for (std::size_t variant = 1; variant < kernels.size(); ++variant) {
         for (std::size_t x = 0; x < reference.size(); ++x) {
-            const double diff = std::abs(static_cast<double>(reference[x]) - outputs[variant][x]);
+            const double ref_value = static_cast<double>(reference[x]);
+            const double candidate_value = static_cast<double>(outputs[variant][x]);
+            if (!std::isfinite(ref_value) || !std::isfinite(candidate_value)) {
+                max_abs[variant] = std::numeric_limits<double>::infinity();
+                max_scaled_error[variant] = std::numeric_limits<double>::infinity();
+                continue;
+            }
+            const double diff = std::abs(ref_value - candidate_value);
             max_abs[variant] = std::max(max_abs[variant], diff);
             max_scaled_error[variant] = std::max(max_scaled_error[variant],
                 diff / std::max(1.0, std::abs(static_cast<double>(reference[x]))));
         }
         checksum_delta[variant] = std::abs(checksum(reference) - checksum(outputs[variant]));
+        const double tolerance = std::is_same<T, float>::value ? 1e-5 : 1e-12;
+        passed[variant] = max_scaled_error[variant] <= tolerance &&
+                          std::isfinite(checksum_delta[variant]);
     }
     // Rotate execution order each round to reduce systematic thermal/order bias.
     for (int round = 0; round < rounds; ++round) {
@@ -198,9 +210,11 @@ void run_typed_case(std::size_t m, std::size_t k, std::size_t n, const char* typ
                   << " speedup=" << (base_us / candidate_us)
                   << " max_abs=" << std::scientific << max_abs[variant]
                   << " max_scaled_error=" << max_scaled_error[variant]
-                  << " checksum_delta=" << checksum_delta[variant];
+                  << " checksum_delta=" << checksum_delta[variant]
+                  << " validation=" << (passed[variant] ? "PASS" : "FAIL");
     }
     std::cout << std::endl;
+    return std::all_of(passed.begin() + 1, passed.end(), [](bool value) { return value; });
 }
 
 } // namespace
@@ -212,11 +226,14 @@ int main() {
     const std::size_t shapes[][3] = {
         {48, 64, 40}, {96, 96, 80}, {160, 160, 128},
         {256, 256, 256}, {384, 256, 384}, {512, 512, 512},
-        {53, 67, 43}, {17, 19, 13}
+        {53, 67, 43}, {17, 19, 13}, {3, 5, 7}
     };
+    bool all_passed = true;
     for (const auto& s : shapes) {
-        run_case<float>(s[0], s[1], s[2], "f32");
-        run_case<double>(s[0], s[1], s[2], "f64");
+        all_passed = run_case<float>(s[0], s[1], s[2], "f32") && all_passed;
+        all_passed = run_case<double>(s[0], s[1], s[2], "f64") && all_passed;
     }
-    std::cout << "sink=" << sink << std::endl;
+    std::cout << "validation=" << (all_passed ? "PASS" : "FAIL")
+              << " sink=" << sink << std::endl;
+    return all_passed ? 0 : 1;
 }
