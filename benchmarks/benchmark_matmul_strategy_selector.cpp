@@ -549,7 +549,7 @@ int main(int argc, char** argv) {
     std::cout << "numerical_edge_cases=18_per_dtype; total=36; comparison=IEEE-aware_exact\\n";
     if (large_only) {
         run_large_suite();
-        std::cout << "sink=" << selector_sink << '\\n';
+        std::cout << "sink=" << selector_sink << '\n';
         return 0;
     }
     for (const auto& shape : {std::array<std::size_t, 3>{48, 64, 40},
