@@ -15,7 +15,7 @@ inline constexpr std::uint64_t saturated_add(
 inline constexpr std::uint64_t saturated_multiply(
     std::uint64_t a, std::uint64_t b
 ) noexcept {
-    const auto maximum = UINT64_MAX;
+    const auto maximum = ~std::uint64_t{0};
     return (a != 0 && b > maximum / a) ? maximum : a * b;
 }
 
@@ -85,15 +85,15 @@ inline constexpr StrategyEstimate select_transposed_rhs_strategy(
     // Small fixed candidate set; no loops, allocations, or runtime hardware
     // discovery. The conservative direct path wins ties.
     const auto r2 = estimate_transposed_rhs(m, n, k, element_bytes, 2);
-    if (r2 < best.estimated_load_units)
+    if (r2 < best.estimated_cost_units)
         best = {TransposedRhsStrategy::rows2, r2};
 
     const auto r4 = estimate_transposed_rhs(m, n, k, element_bytes, 4);
-    if (r4 < best.estimated_load_units)
+    if (r4 < best.estimated_cost_units)
         best = {TransposedRhsStrategy::rows4, r4};
 
     const auto r8 = estimate_transposed_rhs(m, n, k, element_bytes, 8);
-    if (r8 < best.estimated_load_units)
+    if (r8 < best.estimated_cost_units)
         best = {TransposedRhsStrategy::rows8, r8};
 
     return best;
