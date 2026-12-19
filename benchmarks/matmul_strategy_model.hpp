@@ -8,7 +8,7 @@ namespace rcc_bench {
 inline constexpr std::uint64_t saturated_add(
     std::uint64_t a, std::uint64_t b
 ) noexcept {
-    const auto maximum = UINT64_MAX;
+    const auto maximum = ~std::uint64_t{0};
     return b > maximum - a ? maximum : a + b;
 }
 
