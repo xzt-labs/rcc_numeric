@@ -67,6 +67,7 @@ def measure(
         output: object = None
         start = time.perf_counter_ns()
         for _ in range(repetitions):
+            output = None  # release the previous result before the next allocation
             output = function()
         stop = time.perf_counter_ns()
 
