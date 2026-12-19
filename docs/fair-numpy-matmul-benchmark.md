@@ -40,8 +40,12 @@ matmul call and therefore included in its measured time. RCC is measured
 through the actual rows8_register function, not a Python reimplementation.
 
 The Python driver launches the RCC harness for each RCC sample. Process
-startup is outside the C++ timer. It alternates RCC-first and NumPy-first
-sample order to reduce systematic ordering bias. The NumPy output is deleted
+startup is outside the C++ timer. NumPy's Python operator/API dispatch remains
+inside the NumPy timed call; this small fixed overhead is expected to be
+negligible for the large matrices in this first suite, but this harness must
+not be reused to draw conclusions about tiny matrices. A future small-matrix
+comparison would need a same-process native-call harness. The driver alternates
+RCC-first and NumPy-first sample order to reduce systematic ordering bias. The NumPy output is deleted
 after each timed sample so an earlier output does not remain live during the
 next operation. RCC output serialization occurs after the C++ timer.
 
