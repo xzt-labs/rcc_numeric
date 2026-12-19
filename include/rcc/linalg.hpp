@@ -559,7 +559,14 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
     auto output_shape = batch_shape;
     if (!left_vector) output_shape.push_back(m);
     if (!right_vector) output_shape.push_back(n);
-    Tensor<Out> result(output_shape);
+
+    // Every non-empty output is written by the kernels below when k > 0.
+    // Avoid a redundant zero-fill pass; retain zero-initialized storage for
+    // the mathematically empty reduction (k == 0).
+    Tensor<Out> result = k == 0
+        ? Tensor<Out>(output_shape)
+        : detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
+    if (result.size() == 0 || k == 0) return result;
 
     // Keep the cache-friendly i-p-j loop for the common contiguous 2D case.
     // A transposed RHS is no longer materialized: it falls through to the
@@ -573,23 +580,21 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
             for (std::size_t p = 0; p < k; ++p) {
                 const Out left_value =
                     static_cast<Out>(left_data[i * k + p]);
+                const B* right_row = right_data + p * n;
                 for (std::size_t j = 0; j < n; ++j) {
                     const Out product = checked_multiply_value(
-                        left_value,
-                        static_cast<Out>(right_data[p * n + j])
+                        left_value, static_cast<Out>(right_row[j])
                     );
-                    output_data[i * n + j] = checked_add_value(
-                        output_data[i * n + j], product
-                    );
+                    // Preserve the original +0 accumulator semantics (also
+                    // for signed zero) while writing the first term directly.
+                    output_data[i * n + j] = p == 0
+                        ? checked_add_value(Out{0}, product)
+                        : checked_add_value(output_data[i * n + j], product);
                 }
             }
         }
         return result;
     }
-
-    // Empty outputs and zero-length inner dimensions require no input access.
-    // The initialized output is already the correct all-zero result for k=0.
-    if (result.size() == 0 || k == 0) return result;
 
     // Prepare batch offsets once. Matrix coordinates are then expressed as
     // affine stride arithmetic; no index vectors or checked Tensor::at()
@@ -679,9 +684,9 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
                         const Out product = checked_multiply_value(
                             left_value, static_cast<Out>(right_row[j])
                         );
-                        output_row[j] = checked_add_value(
-                            output_row[j], product
-                        );
+                        output_row[j] = p == 0
+                            ? checked_add_value(Out{0}, product)
+                            : checked_add_value(output_row[j], product);
                     }
                 }
             }
