@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iomanip>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -531,12 +532,70 @@ void measure_selector_cost() {
               << ",\"selector_allocations\":0,\"selector_heap_bytes\":0}\n";
 }
 
+
+template <typename T>
+int run_numpy_compatible_case(std::size_t m, std::size_t k, std::size_t n,
+                              const std::string& output_path) {
+    const auto left = make_matrix<T>(m, k, 11);
+    const auto rhs_storage = make_matrix<T>(n, k, 17);
+    const auto right = rhs_storage.transpose();
+
+    auto kernel = [&] {
+        return row_blocked_register_transposed(left, right);
+    };
+
+    // Warmup and timed call use identical prebuilt inputs. Allocation of the
+    // result is inside the timed interval; serialization is outside it.
+    (void)kernel();
+    const double elapsed_us = time_once(kernel);
+    auto output = kernel();
+
+    std::ofstream file(output_path, std::ios::binary | std::ios::trunc);
+    if (!file)
+        throw std::runtime_error("cannot open RCC output file");
+    file.write(reinterpret_cast<const char*>(output.data_ptr()),
+               static_cast<std::streamsize>(output.size() * sizeof(T)));
+    if (!file)
+        throw std::runtime_error("cannot write RCC output file");
+
+    std::cout << std::setprecision(12)
+              << "{\\"dtype\\":\\""
+              << (sizeof(T) == 4 ? "float32" : "float64")
+              << "\\",\\"m\\":" << m << ",\\"k\\":" << k
+              << ",\\"n\\":" << n
+              << ",\\"rows8_register_us\\":" << elapsed_us
+              << ",\\"input_generation_timed\\":false"
+              << ",\\"output_allocation_timed\\":true"
+              << ",\\"output_serialization_timed\\":false}\\n";
+    return 0;
+}
+
+int run_numpy_compatible(int argc, char** argv) {
+    if (argc != 7) {
+        std::cerr << "usage: benchmark_matmul_strategy_selector "
+                     "--numpy-compatible f32|f64 M K N output.bin\\n";
+        return 2;
+    }
+    const std::string dtype = argv[2];
+    const auto m = static_cast<std::size_t>(std::stoull(argv[3]));
+    const auto k = static_cast<std::size_t>(std::stoull(argv[4]));
+    const auto n = static_cast<std::size_t>(std::stoull(argv[5]));
+    if (dtype == "f32")
+        return run_numpy_compatible_case<float>(m, k, n, argv[6]);
+    if (dtype == "f64")
+        return run_numpy_compatible_case<double>(m, k, n, argv[6]);
+    std::cerr << "dtype must be f32 or f64\\n";
+    return 2;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string(argv[1]) == "--numpy-compatible")
+        return run_numpy_compatible(argc, argv);
     const bool large_only = argc == 2 && std::string(argv[1]) == "--large-only";
     if (argc > 2 || (argc == 2 && !large_only)) {
-        std::cerr << "usage: benchmark_matmul_strategy_selector [--large-only]\n";
+        std::cerr << "usage: benchmark_matmul_strategy_selector [--large-only] | --numpy-compatible f32|f64 M K N output.bin\n";
         return 2;
     }
     static_assert(noexcept(rcc_bench::select_transposed_rhs_strategy(
