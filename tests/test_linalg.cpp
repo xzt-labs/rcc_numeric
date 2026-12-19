@@ -92,6 +92,34 @@ int main() {
                     std::sqrt(35.0f / 12.0f)) < 1e-5f);
     assert(min(transposed).at({}) == 1.0f);
     assert(max(transposed).at({}) == 6.0f);
+    const auto transposed_row_sums = sum(transposed, 1);
+    assert(transposed_row_sums.shape() == std::vector<std::size_t>({3}));
+    assert(transposed_row_sums.at({0}) == 5.0f);
+    assert(transposed_row_sums.at({2}) == 9.0f);
+    const auto transposed_column_sums = sum(transposed, 0);
+    assert(transposed_column_sums.at({0}) == 6.0f);
+    assert(transposed_column_sums.at({1}) == 15.0f);
+    const auto transposed_row_means = mean(transposed, 1);
+    assert(transposed_row_means.at({0}) == 2.5f);
+    assert(transposed_row_means.at({2}) == 4.5f);
+    const auto transposed_column_variances = variance(transposed, 0);
+    assert(std::abs(transposed_column_variances.at({0}) - 2.0f / 3.0f) < 1e-5f);
+    assert(std::abs(transposed_column_variances.at({1}) - 2.0f / 3.0f) < 1e-5f);
+    const auto transposed_row_stddevs = stddev(transposed, 1);
+    assert(std::abs(transposed_row_stddevs.at({0}) - 1.5f) < 1e-6f);
+    const auto transposed_row_min = min(transposed, 1);
+    const auto transposed_row_max = max(transposed, 1);
+    assert(transposed_row_min.at({0}) == 1.0f);
+    assert(transposed_row_max.at({0}) == 4.0f);
+    assert(transposed_row_min.at({2}) == 3.0f);
+    assert(transposed_row_max.at({2}) == 6.0f);
+
+    // A non-zero storage offset must be preserved by the axis traversal.
+    const auto offset_row = a.slice(0, 1, 2);
+    assert(sum(offset_row, 1).at({0}) == 15.0f);
+    assert(mean(offset_row, 1).at({0}) == 5.0f);
+    assert(min(offset_row, 1).at({0}) == 4.0f);
+    assert(max(offset_row, 1).at({0}) == 6.0f);
 
     // Escalares y tensores vacios.
     Tensor<double> scalar({}, {4.5});
