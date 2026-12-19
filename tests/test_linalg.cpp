@@ -83,6 +83,16 @@ int main() {
     assert(transposed_sums.at({0}) == 5.0f);
     assert(transposed_sums.at({2}) == 9.0f);
 
+    // Full reductions over a transposed view must traverse logical values
+    // without changing reduction semantics or requiring a contiguous copy.
+    assert(sum(transposed).at({}) == 21.0f);
+    assert(std::abs(mean(transposed).at({}) - 3.5f) < 1e-6f);
+    assert(std::abs(variance(transposed).at({}) - (35.0f / 12.0f)) < 1e-5f);
+    assert(std::abs(stddev(transposed).at({}) -
+                    std::sqrt(35.0f / 12.0f)) < 1e-5f);
+    assert(min(transposed).at({}) == 1.0f);
+    assert(max(transposed).at({}) == 6.0f);
+
     // Escalares y tensores vacios.
     Tensor<double> scalar({}, {4.5});
     assert(sum(scalar).at({}) == 4.5);
