@@ -48,6 +48,15 @@ void check_float_output_paths() {
         for (std::size_t j = 0; j < 2; ++j)
             assert(strided.at({i, j}) == left.at({i, j * 2}) * T(2));
 
+    // Strided binary input plus broadcasting uses the general binary kernel.
+    Tensor<T> offset_values({2}, {T(10), T(20)});
+    const auto strided_broadcast = rcc::add(transposed, offset_values);
+    assert(strided_broadcast.is_contiguous());
+    for (std::size_t i = 0; i < 3; ++i)
+        for (std::size_t j = 0; j < 2; ++j)
+            assert(strided_broadcast.at({i, j}) ==
+                   left.at({j, i}) + offset_values.at({j}));
+
     // Fortran-contiguous result path must also initialize every logical item.
     const auto fortran = rcc::add(transposed, transposed);
     assert(fortran.is_fortran_contiguous());
@@ -87,6 +96,19 @@ void check_float_output_paths() {
     assert(std::isinf(exceptional.at({3})) &&
            exceptional.at({3}) > T(0));
     assert(exceptional.at({4}) == T(0));
+
+    // Finite extremes and subnormal-scale values retain the selected dtype.
+    const T maximum = std::numeric_limits<T>::max();
+    const T lowest = std::numeric_limits<T>::lowest();
+    const T tiny = std::numeric_limits<T>::denorm_min();
+    const auto extremes = rcc::add(
+        Tensor<T>({4}, {maximum, lowest, maximum, tiny}),
+        Tensor<T>({4}, {maximum, maximum, -maximum, tiny})
+    );
+    assert(std::isinf(extremes.at({0})) && extremes.at({0}) > T(0));
+    assert(extremes.at({1}) == lowest + maximum);
+    assert(extremes.at({2}) == T(0));
+    assert(extremes.at({3}) == tiny + tiny);
 
     // Empty binary, scalar and unary outputs must remain valid and unread.
     Tensor<T> empty({2, 0, 3});
