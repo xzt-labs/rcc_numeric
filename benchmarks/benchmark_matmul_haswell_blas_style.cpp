@@ -75,41 +75,53 @@ void microkernel_12x8(
 }
 
 template<class T>
-void microkernel_8x4(
+void microkernel_12x4(
     const T* packed_a, std::size_t a_stride,
     const T* packed_b, std::size_t b_stride,
     T* output, std::size_t output_stride,
     std::size_t k, bool accumulate
 ) {
-    __m256d c0 = accumulate ? _mm256_loadu_pd(output + 0 * output_stride) : _mm256_setzero_pd();
-    __m256d c1 = accumulate ? _mm256_loadu_pd(output + 1 * output_stride) : _mm256_setzero_pd();
-    __m256d c2 = accumulate ? _mm256_loadu_pd(output + 2 * output_stride) : _mm256_setzero_pd();
-    __m256d c3 = accumulate ? _mm256_loadu_pd(output + 3 * output_stride) : _mm256_setzero_pd();
-    __m256d c4 = accumulate ? _mm256_loadu_pd(output + 4 * output_stride) : _mm256_setzero_pd();
-    __m256d c5 = accumulate ? _mm256_loadu_pd(output + 5 * output_stride) : _mm256_setzero_pd();
-    __m256d c6 = accumulate ? _mm256_loadu_pd(output + 6 * output_stride) : _mm256_setzero_pd();
-    __m256d c7 = accumulate ? _mm256_loadu_pd(output + 7 * output_stride) : _mm256_setzero_pd();
+    __m256d c0  = accumulate ? _mm256_loadu_pd(output + 0  * output_stride) : _mm256_setzero_pd();
+    __m256d c1  = accumulate ? _mm256_loadu_pd(output + 1  * output_stride) : _mm256_setzero_pd();
+    __m256d c2  = accumulate ? _mm256_loadu_pd(output + 2  * output_stride) : _mm256_setzero_pd();
+    __m256d c3  = accumulate ? _mm256_loadu_pd(output + 3  * output_stride) : _mm256_setzero_pd();
+    __m256d c4  = accumulate ? _mm256_loadu_pd(output + 4  * output_stride) : _mm256_setzero_pd();
+    __m256d c5  = accumulate ? _mm256_loadu_pd(output + 5  * output_stride) : _mm256_setzero_pd();
+    __m256d c6  = accumulate ? _mm256_loadu_pd(output + 6  * output_stride) : _mm256_setzero_pd();
+    __m256d c7  = accumulate ? _mm256_loadu_pd(output + 7  * output_stride) : _mm256_setzero_pd();
+    __m256d c8  = accumulate ? _mm256_loadu_pd(output + 8  * output_stride) : _mm256_setzero_pd();
+    __m256d c9  = accumulate ? _mm256_loadu_pd(output + 9  * output_stride) : _mm256_setzero_pd();
+    __m256d c10 = accumulate ? _mm256_loadu_pd(output + 10 * output_stride) : _mm256_setzero_pd();
+    __m256d c11 = accumulate ? _mm256_loadu_pd(output + 11 * output_stride) : _mm256_setzero_pd();
 
     for (std::size_t p = 0; p < k; ++p) {
         const __m256d b = _mm256_loadu_pd(packed_b + p * b_stride);
-        c0 = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 0]), b, c0);
-        c1 = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 1]), b, c1);
-        c2 = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 2]), b, c2);
-        c3 = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 3]), b, c3);
-        c4 = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 4]), b, c4);
-        c5 = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 5]), b, c5);
-        c6 = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 6]), b, c6);
-        c7 = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 7]), b, c7);
+        c0  = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 0]),  b, c0);
+        c1  = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 1]),  b, c1);
+        c2  = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 2]),  b, c2);
+        c3  = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 3]),  b, c3);
+        c4  = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 4]),  b, c4);
+        c5  = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 5]),  b, c5);
+        c6  = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 6]),  b, c6);
+        c7  = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 7]),  b, c7);
+        c8  = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 8]),  b, c8);
+        c9  = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 9]),  b, c9);
+        c10 = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 10]), b, c10);
+        c11 = _mm256_fmadd_pd(_mm256_set1_pd(packed_a[p * a_stride + 11]), b, c11);
     }
 
-    _mm256_storeu_pd(output + 0 * output_stride, c0);
-    _mm256_storeu_pd(output + 1 * output_stride, c1);
-    _mm256_storeu_pd(output + 2 * output_stride, c2);
-    _mm256_storeu_pd(output + 3 * output_stride, c3);
-    _mm256_storeu_pd(output + 4 * output_stride, c4);
-    _mm256_storeu_pd(output + 5 * output_stride, c5);
-    _mm256_storeu_pd(output + 6 * output_stride, c6);
-    _mm256_storeu_pd(output + 7 * output_stride, c7);
+    _mm256_storeu_pd(output + 0  * output_stride, c0);
+    _mm256_storeu_pd(output + 1  * output_stride, c1);
+    _mm256_storeu_pd(output + 2  * output_stride, c2);
+    _mm256_storeu_pd(output + 3  * output_stride, c3);
+    _mm256_storeu_pd(output + 4  * output_stride, c4);
+    _mm256_storeu_pd(output + 5  * output_stride, c5);
+    _mm256_storeu_pd(output + 6  * output_stride, c6);
+    _mm256_storeu_pd(output + 7  * output_stride, c7);
+    _mm256_storeu_pd(output + 8  * output_stride, c8);
+    _mm256_storeu_pd(output + 9  * output_stride, c9);
+    _mm256_storeu_pd(output + 10 * output_stride, c10);
+    _mm256_storeu_pd(output + 11 * output_stride, c11);
 }
 
 template<class T>
@@ -117,7 +129,7 @@ rcc::Tensor<T> blas_style_kernel(
     const rcc::Tensor<T>& a,
     const rcc::Tensor<T>& bt
 ) {
-    constexpr std::size_t MR = std::is_same_v<T, float> ? 12 : 8;
+    constexpr std::size_t MR = 12;
     constexpr std::size_t NR = std::is_same_v<T, float> ? 8 : 4;
 
     // One deliberately fixed blocking configuration for the 256 KiB L2.
@@ -198,7 +210,7 @@ rcc::Tensor<T> blas_style_kernel(
                                 a_tile, mc, b_tile, NC, c_tile, n, kc, accumulate
                             );
                         } else {
-                            microkernel_8x4(
+                            microkernel_12x4(
                                 a_tile, mc, b_tile, NC, c_tile, n, kc, accumulate
                             );
                         }
