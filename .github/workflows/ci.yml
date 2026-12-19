@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m py_compile scripts/fetch_qwen3_tensor_samples.py scripts/verify_qwen3_tensor_samples.py scripts/verify_qwen3_math_fixtures.py benchmarks/benchmark_matmul_numpy.py
+      - run: python3 -m py_compile scripts/fetch_qwen3_tensor_samples.py scripts/verify_qwen3_tensor_samples.py scripts/verify_qwen3_math_fixtures.py benchmarks/benchmark_matmul_numpy.py benchmarks/benchmark_matmul_haswell.py
       - run: sudo apt-get update && sudo apt-get install --yes libicu-dev pkg-config
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --parallel 2
