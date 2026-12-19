@@ -15,11 +15,15 @@ The prototype compares:
 - production `rcc::matmul`;
 - a direct transposed-RHS reference;
 - row tiles of 2, 4, 6, and 8 output rows;
+- `rows8_register`: eight named scalar accumulators in a full-tile loop;
+- `rows8_split_tail`: a fixed full-eight-row loop plus a separate scalar tail;
 - a selector-driven choice among those candidates.
 
 Each candidate writes the same output shape, uses uninitialized output storage
 only because every output is overwritten, allocates no packing buffer, starts
 no threads, and preserves ascending reduction-index accumulation per output.
+Both new variants preserve the same multiply-then-add sequence for each output;
+no FMA, reassociation, fast-math, or split reduction is introduced.
 
 ## First model (simulation only)
 
@@ -47,11 +51,13 @@ Build with `RCC_BUILD_BENCHMARKS=ON`, then run:
 ./build-bench/benchmark_matmul_strategy_selector
 ```
 
-The benchmark reports selector nanoseconds per call separately from
-end-to-end operation timings. The selected end-to-end path recomputes the
+The benchmark uses two warmups and nine interleaved timing phases with seven
+repetitions per phase. It reports both new rows8 timings and their exact
+maximum errors alongside the existing candidates. Selector nanoseconds per
+call are reported separately from end-to-end operation timings. The selected end-to-end path recomputes the
 selector once per matmul, so that decision cost is included in its timing. End-to-end timings include output allocation for
-both production and candidates. Candidate kernels use only a fixed-size
-stack accumulator array; no auxiliary heap buffer or matrix packing is used.
+both production and candidates. Candidate kernels use only fixed-size local accumulators; no auxiliary heap
+buffer or matrix packing is used.
 
 A model win is not sufficient for promotion. The selected candidate must:
 1. beat production repeatedly on the target CPU;
