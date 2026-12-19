@@ -75,6 +75,36 @@ A model win is not sufficient for promotion. The selected candidate must:
 4. show that selection overhead is negligible relative to the operation;
 5. introduce no allocation, thread, memory-copy, or hidden preprocessing cost.
 
+## Focused large-shape validation
+
+The benchmark accepts `--large-only` to avoid running the full candidate sweep
+when checking larger matrices. This mode compares only production,
+`rows8_split_tail`, and `rows8_register`, for both float32 and float64, at:
+
+| M × K × N | Purpose |
+|---|---|
+| 384 × 256 × 384 | first larger step |
+| 512 × 384 × 512 | medium-large |
+| 768 × 512 × 768 | large |
+| 1024 × 768 × 1024 | largest planned local run |
+
+Each strategy gets one warmup and three measured samples; execution order is
+rotated between rounds. Reported values are medians. Timing includes output
+allocation, and both candidates must match production exactly under the
+IEEE-aware comparator or the benchmark aborts. The ratio
+`register_over_split_tail` below 1 means the register candidate is faster.
+The mode does not run the selector or the broad set of row-block candidates.
+
+Run it with:
+
+```sh
+./build-bench/benchmark_matmul_strategy_selector --large-only
+```
+
+Run the cases sequentially on the target machine. The 1024 × 768 × 1024 case
+is intentionally last because it has the highest CPU cost. This is a focused
+comparison, not evidence that one strategy wins for every shape or processor.
+
 ## Known limitations
 
 - The load model ignores cache residency, prefetching, instruction scheduling,
