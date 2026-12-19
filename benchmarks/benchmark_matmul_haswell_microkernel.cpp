@@ -168,7 +168,9 @@ int run(std::size_t m,std::size_t k,std::size_t n,const std::string& path,bool r
     if(!f) throw std::runtime_error("cannot open output");
     f.write(reinterpret_cast<const char*>(out.data_ptr()),static_cast<std::streamsize>(out.size()*sizeof(T)));
     if(!f) throw std::runtime_error("cannot write output");
-    std::cout<<std::setprecision(12)<<"{\"kernel\":\(std::string(argv[1])=="--run-register" ? "register_gather_2x" : "microkernel_2x")<<(std::is_same_v<T,float>?8:4)
+    std::cout<<std::setprecision(12)<<"{\"kernel\":\""
+      <<(register_mode ? "register_gather_2x" : "microkernel_2x")
+      <<(std::is_same_v<T,float>?8:4)
       <<"\",\"dtype\":\""<<(sizeof(T)==4?"f32":"f64")<<"\",\"m\":"<<m<<",\"k\":"<<k
       <<",\"n\":"<<n<<",\"elapsed_us\":"<<us<<",\"output_allocation_timed\":true}\n";
     return 0;
