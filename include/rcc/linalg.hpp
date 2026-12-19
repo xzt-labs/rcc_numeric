@@ -57,6 +57,48 @@ void for_each_logical_value(const Tensor<T>& input, Function&& function) {
     });
 }
 
+// Prepare one base storage offset per output slice. The reduction axis
+// is removed from a temporary layout, so each slice can walk its reduction
+// stride directly without rebuilding input index vectors.
+template<typename T, typename Function>
+void for_each_reduction_slice(
+    const Tensor<T>& input,
+    std::size_t axis,
+    std::size_t reduction_size,
+    Function&& function
+) {
+    if (reduction_size == 0 || input.size() == 0) return;
+
+    const auto& layout = TensorAccess<T>::layout(input);
+    auto output_shape = layout.shape();
+    output_shape.erase(
+        output_shape.begin() + static_cast<std::ptrdiff_t>(axis)
+    );
+    auto output_strides = layout.strides();
+    output_strides.erase(
+        output_strides.begin() + static_cast<std::ptrdiff_t>(axis)
+    );
+
+    const TensorLayout reduced_layout(
+        output_shape, std::move(output_strides), layout.offset()
+    );
+    const auto plan = IterationPlan<1>::make(
+        output_shape,
+        std::array<IterationOperand, 1>{{
+            {&reduced_layout, sizeof(T), TensorAccess<T>::storage_size(input)}
+        }}
+    );
+    const auto reduction_stride =
+        layout.strides()[axis] / static_cast<std::ptrdiff_t>(sizeof(T));
+    const T* storage = TensorAccess<T>::storage_data(input);
+    auto&& visit = function;
+
+    plan.for_each([&](std::size_t flat, const auto& offsets) {
+        visit(flat, static_cast<std::size_t>(offsets[0]),
+              reduction_stride, storage);
+    });
+}
+
 } // namespace detail
 
 inline std::size_t normalize_reduction_axis(
@@ -107,24 +149,22 @@ Tensor<sum_dtype_t<T>> sum(
     output_shape.erase(output_shape.begin() + static_cast<std::ptrdiff_t>(selected));
     Tensor<Out> result(output_shape);
 
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        auto output_index = unravel_index(i, output_shape);
-        std::vector<std::size_t> input_index;
-        input_index.reserve(input.dimensions());
-        for (std::size_t d = 0, o = 0; d < input.dimensions(); ++d) {
-            if (d == selected) input_index.push_back(0);
-            else input_index.push_back(output_index[o++]);
+    Out* output_data = result.data_ptr();
+    detail::for_each_reduction_slice(
+        input, selected, reduction_size,
+        [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
+            const T* storage) {
+            Out total = Out{0};
+            for (std::size_t k = 0; k < reduction_size; ++k) {
+                const auto offset = base +
+                    static_cast<std::size_t>(stride) * k;
+                total = checked_add_value(
+                    total, static_cast<Out>(storage[offset])
+                );
+            }
+            output_data[flat] = total;
         }
-
-        Out total = Out{0};
-        for (std::size_t k = 0; k < reduction_size; ++k) {
-            input_index[selected] = k;
-            total = checked_add_value(
-                total, static_cast<Out>(input.at(input_index))
-            );
-        }
-        result.at(output_index) = total;
-    }
+    );
     return result;
 }
 
@@ -192,21 +232,20 @@ Tensor<reduction_dtype_t<T>> mean(
     Tensor<Out> result(output_shape);
     std::vector<Out> values;
     values.reserve(reduction_size);
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        const auto output_index = unravel_index(i, output_shape);
-        std::vector<std::size_t> input_index;
-        input_index.reserve(input.dimensions());
-        for (std::size_t d = 0, o = 0; d < input.dimensions(); ++d) {
-            if (d == selected) input_index.push_back(0);
-            else input_index.push_back(output_index[o++]);
+    Out* output_data = result.data_ptr();
+    detail::for_each_reduction_slice(
+        input, selected, reduction_size,
+        [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
+            const T* storage) {
+            values.clear();
+            for (std::size_t k = 0; k < reduction_size; ++k) {
+                const auto offset = base +
+                    static_cast<std::size_t>(stride) * k;
+                values.push_back(static_cast<Out>(storage[offset]));
+            }
+            output_data[flat] = stable_mean_values(values);
         }
-        values.clear();
-        for (std::size_t k = 0; k < reduction_size; ++k) {
-            input_index[selected] = k;
-            values.push_back(static_cast<Out>(input.at(input_index)));
-        }
-        result.at(output_index) = stable_mean_values(values);
-    }
+    );
     return result;
 }
 
@@ -283,21 +322,20 @@ Tensor<reduction_dtype_t<T>> variance(
     Tensor<Out> result(output_shape);
     std::vector<Out> values;
     values.reserve(reduction_size);
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        const auto output_index = unravel_index(i, output_shape);
-        std::vector<std::size_t> input_index;
-        input_index.reserve(input.dimensions());
-        for (std::size_t d = 0, o = 0; d < input.dimensions(); ++d) {
-            if (d == selected) input_index.push_back(0);
-            else input_index.push_back(output_index[o++]);
+    Out* output_data = result.data_ptr();
+    detail::for_each_reduction_slice(
+        input, selected, reduction_size,
+        [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
+            const T* storage) {
+            values.clear();
+            for (std::size_t k = 0; k < reduction_size; ++k) {
+                const auto offset = base +
+                    static_cast<std::size_t>(stride) * k;
+                values.push_back(static_cast<Out>(storage[offset]));
+            }
+            output_data[flat] = stable_variance_stddev(values).first;
         }
-        values.clear();
-        for (std::size_t k = 0; k < reduction_size; ++k) {
-            input_index[selected] = k;
-            values.push_back(static_cast<Out>(input.at(input_index)));
-        }
-        result.at(output_index) = stable_variance_stddev(values).first;
-    }
+    );
     return result;
 }
 
@@ -333,21 +371,20 @@ auto stddev(const Tensor<T>& input, std::ptrdiff_t axis) {
     Tensor<Out> result(output_shape);
     std::vector<Out> values;
     values.reserve(reduction_size);
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        const auto output_index = unravel_index(i, output_shape);
-        std::vector<std::size_t> input_index;
-        input_index.reserve(input.dimensions());
-        for (std::size_t d = 0, o = 0; d < input.dimensions(); ++d) {
-            if (d == selected) input_index.push_back(0);
-            else input_index.push_back(output_index[o++]);
+    Out* output_data = result.data_ptr();
+    detail::for_each_reduction_slice(
+        input, selected, reduction_size,
+        [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
+            const T* storage) {
+            values.clear();
+            for (std::size_t k = 0; k < reduction_size; ++k) {
+                const auto offset = base +
+                    static_cast<std::size_t>(stride) * k;
+                values.push_back(static_cast<Out>(storage[offset]));
+            }
+            output_data[flat] = stable_variance_stddev(values).second;
         }
-        values.clear();
-        for (std::size_t k = 0; k < reduction_size; ++k) {
-            input_index[selected] = k;
-            values.push_back(static_cast<Out>(input.at(input_index)));
-        }
-        result.at(output_index) = stable_variance_stddev(values).second;
-    }
+    );
     return result;
 }
 
@@ -428,22 +465,20 @@ Tensor<T> reduce_extreme(
     );
     Tensor<T> result(output_shape);
 
-    for (std::size_t i = 0; i < result.size(); ++i) {
-        const auto output_index = unravel_index(i, output_shape);
-        std::vector<std::size_t> input_index;
-        input_index.reserve(input.dimensions());
-        for (std::size_t d = 0, o = 0; d < input.dimensions(); ++d) {
-            if (d == selected) input_index.push_back(0);
-            else input_index.push_back(output_index[o++]);
+    T* output_data = result.data_ptr();
+    detail::for_each_reduction_slice(
+        input, selected, reduction_size,
+        [&](std::size_t flat, std::size_t base, std::ptrdiff_t stride,
+            const T* storage) {
+            T value = storage[base];
+            for (std::size_t k = 1; k < reduction_size; ++k) {
+                const auto offset = base +
+                    static_cast<std::size_t>(stride) * k;
+                value = compare(value, storage[offset]);
+            }
+            output_data[flat] = value;
         }
-
-        T value = input.at(input_index);
-        for (std::size_t k = 1; k < reduction_size; ++k) {
-            input_index[selected] = k;
-            value = compare(value, input.at(input_index));
-        }
-        result.at(output_index) = value;
-    }
+    );
     return result;
 }
 
