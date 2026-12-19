@@ -35,7 +35,7 @@ void microkernel_f32(const float* a, const float* b, float* c,
     constexpr std::size_t NR = 8;
     for (std::size_t i = 0; i + MR <= m; i += MR) {
         for (std::size_t j = 0; j + NR <= n; j += NR) {
-            std::array<__m256, MR> acc;
+            __m256 acc[MR];
             for (auto& value : acc) value = _mm256_setzero_ps();
             for (std::size_t p = 0; p < k; ++p) {
                 const __m256 bv = _mm256_loadu_ps(b + p * n + j);
@@ -50,9 +50,17 @@ void microkernel_f32(const float* a, const float* b, float* c,
     }
     const std::size_t covered_m = m - (m % MR);
     const std::size_t covered_n = n - (n % NR);
-    for (std::size_t r = 0; r < m; ++r)
+    // Right-edge columns for rows handled by the SIMD kernel.
+    for (std::size_t r = 0; r < covered_m; ++r)
+        for (std::size_t col = covered_n; col < n; ++col) {
+            float sum = 0.0f;
+            for (std::size_t p = 0; p < k; ++p)
+                sum += a[r * k + p] * b[p * n + col];
+            c[r * n + col] = sum;
+        }
+    // Bottom-edge rows, including all columns.
+    for (std::size_t r = covered_m; r < m; ++r)
         for (std::size_t col = 0; col < n; ++col) {
-            if (r < covered_m && col < covered_n) continue;
             float sum = 0.0f;
             for (std::size_t p = 0; p < k; ++p)
                 sum += a[r * k + p] * b[p * n + col];
@@ -66,7 +74,7 @@ void microkernel_f64(const double* a, const double* b, double* c,
     constexpr std::size_t NR = 4;
     for (std::size_t i = 0; i + MR <= m; i += MR) {
         for (std::size_t j = 0; j + NR <= n; j += NR) {
-            std::array<__m256d, MR> acc;
+            __m256d acc[MR];
             for (auto& value : acc) value = _mm256_setzero_pd();
             for (std::size_t p = 0; p < k; ++p) {
                 const __m256d bv = _mm256_loadu_pd(b + p * n + j);
@@ -81,9 +89,17 @@ void microkernel_f64(const double* a, const double* b, double* c,
     }
     const std::size_t covered_m = m - (m % MR);
     const std::size_t covered_n = n - (n % NR);
-    for (std::size_t r = 0; r < m; ++r)
+    // Right-edge columns for rows handled by the SIMD kernel.
+    for (std::size_t r = 0; r < covered_m; ++r)
+        for (std::size_t col = covered_n; col < n; ++col) {
+            double sum = 0.0;
+            for (std::size_t p = 0; p < k; ++p)
+                sum += a[r * k + p] * b[p * n + col];
+            c[r * n + col] = sum;
+        }
+    // Bottom-edge rows, including all columns.
+    for (std::size_t r = covered_m; r < m; ++r)
         for (std::size_t col = 0; col < n; ++col) {
-            if (r < covered_m && col < covered_n) continue;
             double sum = 0.0;
             for (std::size_t p = 0; p < k; ++p)
                 sum += a[r * k + p] * b[p * n + col];
@@ -112,7 +128,6 @@ void run_typed_case(std::size_t m, std::size_t k, std::size_t n, const char* typ
 
 template <typename T>
 void run_case(std::size_t m, std::size_t k, std::size_t n, const char* type) {
-    constexpr int rounds = 7;
     std::vector<T> a(m * k), b(k * n);
     std::array<std::vector<T>, 4> outputs = {
         std::vector<T>(m * n), std::vector<T>(m * n),
@@ -149,12 +164,12 @@ void run_typed_case(std::size_t m, std::size_t k, std::size_t n, const char* typ
         kernels[variant](a.data(), b.data(), outputs[variant].data(), m, k, n);
     }
     const auto& reference = outputs[0];
-    std::array<double, 4> max_abs{}, max_rel{}, checksum_delta{};
+    std::array<double, 4> max_abs{}, max_scaled_error{}, checksum_delta{};
     for (std::size_t variant = 1; variant < kernels.size(); ++variant) {
         for (std::size_t x = 0; x < reference.size(); ++x) {
             const double diff = std::abs(static_cast<double>(reference[x]) - outputs[variant][x]);
             max_abs[variant] = std::max(max_abs[variant], diff);
-            max_rel[variant] = std::max(max_rel[variant],
+            max_scaled_error[variant] = std::max(max_scaled_error[variant],
                 diff / std::max(1.0, std::abs(static_cast<double>(reference[x]))));
         }
         checksum_delta[variant] = std::abs(checksum(reference) - checksum(outputs[variant]));
@@ -182,7 +197,7 @@ void run_typed_case(std::size_t m, std::size_t k, std::size_t n, const char* typ
                   << "_us=" << candidate_us
                   << " speedup=" << (base_us / candidate_us)
                   << " max_abs=" << std::scientific << max_abs[variant]
-                  << " max_rel=" << max_rel[variant]
+                  << " max_scaled_error=" << max_scaled_error[variant]
                   << " checksum_delta=" << checksum_delta[variant];
     }
     std::cout << std::endl;
@@ -196,7 +211,8 @@ int main() {
               << std::endl;
     const std::size_t shapes[][3] = {
         {48, 64, 40}, {96, 96, 80}, {160, 160, 128},
-        {256, 256, 256}, {384, 256, 384}, {512, 512, 512}
+        {256, 256, 256}, {384, 256, 384}, {512, 512, 512},
+        {53, 67, 43}, {17, 19, 13}
     };
     for (const auto& s : shapes) {
         run_case<float>(s[0], s[1], s[2], "f32");
