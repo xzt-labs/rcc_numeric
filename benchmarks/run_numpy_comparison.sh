@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROFILE="\${1:-quick}"
+PROFILE="${1:-quick}"
 if [[ "$PROFILE" != "quick" && "$PROFILE" != "full" ]]; then
     echo "Usage: $0 [quick|full]" >&2
     exit 2
 fi
 
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
-RCC_BIN="\${RCC_BENCH_BIN:-$ROOT/build-numpy-compare/benchmark_linalg}"
-PYTHON_BIN="\${PYTHON_BIN:-python3}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RCC_BIN="${RCC_BENCH_BIN:-$ROOT/build-numpy-compare/benchmark_linalg}"
+PYTHON_BIN="${PYTHON_BIN:-python3}"
 NUMPY_RUNNER="$ROOT/benchmarks/benchmark_numpy_reductions.py"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-LOG_DIR="\${RCC_NUMPY_LOG_DIR:-/tmp/rcc-numpy-comparison-\${PROFILE}-\${STAMP}}"
+LOG_DIR="${RCC_NUMPY_LOG_DIR:-/tmp/rcc-numpy-comparison-${PROFILE}-${STAMP}}"
 
 if [[ ! -x "$RCC_BIN" ]]; then
     echo "RCC benchmark executable not found or not executable: $RCC_BIN" >&2
@@ -36,7 +36,7 @@ export BLIS_NUM_THREADS=1
 export VECLIB_MAXIMUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1
 
-if [[ -n "\${RCC_BENCH_CPU:-}" ]]; then
+if [[ -n "${RCC_BENCH_CPU:-}" ]]; then
     if ! command -v taskset >/dev/null 2>&1; then
         echo "RCC_BENCH_CPU was set but taskset is unavailable." >&2
         exit 2
@@ -49,17 +49,17 @@ fi
 run_logged() {
     local label="$1"
     shift
-    local logfile="$LOG_DIR/\${label}.log"
+    local logfile="$LOG_DIR/${label}.log"
     local status
 
     echo
     echo "========== $label =========="
     echo "LOG=$logfile"
     set +e
-    "\${RUNNER[@]}" "$@" 2>&1 | tee "$logfile"
-    status=\${PIPESTATUS[0]}
+    "${RUNNER[@]}" "$@" 2>&1 | tee "$logfile"
+    status=${PIPESTATUS[0]}
     set -e
-    echo "\${label}_EXIT_CODE=$status"
+    echo "${label}_EXIT_CODE=$status"
     return "$status"
 }
 
@@ -67,7 +67,7 @@ echo "PROFILE=$PROFILE"
 echo "LOG_DIR=$LOG_DIR"
 echo "RCC_BIN=$RCC_BIN"
 echo "PYTHON_BIN=$PYTHON_BIN"
-echo "RCC_BENCH_CPU=\${RCC_BENCH_CPU:-not pinned}"
+echo "RCC_BENCH_CPU=${RCC_BENCH_CPU:-not pinned}"
 
 for repetition in 1 2 3; do
     echo
