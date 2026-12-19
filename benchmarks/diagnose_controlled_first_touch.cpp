@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <numeric>
@@ -45,7 +46,7 @@ Sample mmap_touch(std::size_t count, T value, bool include_mapping,
                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     const auto map_stop = Clock::now();
     if (region == MAP_FAILED) {
-        std::cerr << "mmap failed\\n";
+        std::cerr << "mmap failed\n";
         std::exit(2);
     }
 
@@ -62,7 +63,7 @@ Sample mmap_touch(std::size_t count, T value, bool include_mapping,
     sink = sink + checksum;
 
     if (munmap(region, bytes) != 0) {
-        std::cerr << "munmap failed\\n";
+        std::cerr << "munmap failed\n";
         std::exit(2);
     }
 
@@ -121,7 +122,7 @@ void run(const char* dtype, std::size_t count) {
               << resident_zero << ',' << resident_nonzero << ','
               << z.microseconds << ',' << z.minor_faults << ','
               << nz.microseconds << ',' << nz.minor_faults << ','
-              << both.microseconds << ',' << both.minor_faults << '\\n';
+              << both.microseconds << ',' << both.minor_faults << '\n';
     (void)sink;
 }
 
@@ -132,7 +133,7 @@ int main() {
     std::cout << "dtype,elements,resident_zero_us,resident_nonzero_us,"
                  "fresh_mmap_zero_fill_us,zero_minor_faults,"
                  "fresh_mmap_nonzero_fill_us,nonzero_minor_faults,"
-                 "mmap_plus_nonzero_fill_us,combined_minor_faults\\n";
+                 "mmap_plus_nonzero_fill_us,combined_minor_faults\n";
     run<float>("float32", count);
     run<double>("float64", count);
     return 0;
