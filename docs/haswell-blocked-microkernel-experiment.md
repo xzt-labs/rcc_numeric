@@ -50,3 +50,17 @@ Compare it independently with the original microkernel, previous K-axis AVX2,
 Haswell scalar, generic RCC, and single-thread OpenBLAS. Do not promote based
 on one machine or one shape. Require repeatable gains for both dtypes,
 numerical acceptance, and later cache-blocking experiments.
+
+
+## Follow-up: 2x2 register dot-product tile
+
+The follow-up candidate computes a 2x2 output tile (four dot products) at once.
+It vectorizes K, uses contiguous AVX2 loads from A and the transposed-B backing
+store, and reuses each loaded A vector across two output columns and each B
+vector across two output rows. Four independent vector accumulators remain
+live; horizontal reduction occurs once per output after the K loop. The scalar
+tail handles K values not divisible by the SIMD width.
+
+Unlike the gather experiment, this candidate uses no gather instructions and
+does not assemble SIMD lanes through temporary arrays. It remains benchmark-only.
+The comparison driver reports it separately as \`register_dot_2x2\`.
