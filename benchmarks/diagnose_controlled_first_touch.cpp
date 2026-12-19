@@ -44,7 +44,6 @@ Sample mmap_touch(std::size_t count, T value, bool include_mapping,
     const auto map_start = Clock::now();
     void* region = mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    const auto map_stop = Clock::now();
     if (region == MAP_FAILED) {
         std::cerr << "mmap failed\n";
         std::exit(2);
@@ -83,7 +82,9 @@ void run(const char* dtype, std::size_t count) {
         const auto start = Clock::now();
         std::fill_n(resident.data(), count, T{});
         const auto stop = Clock::now();
-        sink = sink + resident[0] + resident[count - 1];
+        T checksum{};
+        for (std::size_t j = 0; j < count; ++j) checksum += resident[j];
+        sink = sink + checksum;
         return std::chrono::duration<double, std::micro>(stop - start).count();
     });
     const double resident_nonzero = median_us([&] {
