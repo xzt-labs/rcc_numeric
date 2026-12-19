@@ -110,6 +110,11 @@ if(RCC_BUILD_BENCHMARKS)
     add_executable(benchmark_matmul_strategy_selector benchmarks/benchmark_matmul_strategy_selector.cpp)
     target_link_libraries(benchmark_matmul_strategy_selector PRIVATE rcc::numeric)
     target_compile_options(benchmark_matmul_strategy_selector PRIVATE -O3 -Wall -Wextra -Wpedantic)
+    # Architecture-specific experiment only; the portable library target remains unchanged.
+    add_executable(benchmark_matmul_haswell benchmarks/benchmark_matmul_strategy_selector.cpp)
+    target_link_libraries(benchmark_matmul_haswell PRIVATE rcc::numeric)
+    target_compile_definitions(benchmark_matmul_haswell PRIVATE RCC_BENCH_HASWELL=1)
+    target_compile_options(benchmark_matmul_haswell PRIVATE -O3 -march=haswell -mavx2 -mfma -Wall -Wextra -Wpedantic)
 endif()
 
 include(GNUInstallDirs)
