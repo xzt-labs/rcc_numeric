@@ -68,9 +68,11 @@ struct TensorAccess {
             }
         }
 
-        (void)count;
         return Tensor<T>(
+            Storage<T>::allocate(count),
             std::move(shape),
+            std::move(strides),
+            0,
             typename Tensor<T>::UninitializedStorageTag{}
         );
     }
