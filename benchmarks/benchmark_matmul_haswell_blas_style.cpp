@@ -304,7 +304,7 @@ int run(
         << ",\"elapsed_us\":" << elapsed_us
         << ",\"output_allocation_timed\":true"
         << ",\"panel_packing_and_scratch_allocation_timed\":"
-        << (mode == "blas_style" ? "true" : "false")
+        << ((mode == "blas_style" || mode == "profile") ? "true" : "false")
         << "}\n";
     return 0;
 }
@@ -326,7 +326,7 @@ int main(int argc, char** argv) {
         const std::string output_path = argv[6];
 
         if (mode != "baseline" && mode != "blas_style" && mode != "profile") {
-            throw std::invalid_argument("mode must be baseline or blas_style");
+            throw std::invalid_argument("mode must be baseline, blas_style, or profile");
         }
         if (dtype == "f32") return run<float>(mode, m, k, n, output_path);
         if (dtype == "f64") return run<double>(mode, m, k, n, output_path);
