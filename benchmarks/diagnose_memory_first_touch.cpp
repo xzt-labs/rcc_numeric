@@ -89,7 +89,7 @@ void run(const char* dtype, std::size_t count) {
               << zero_fill_reused << ','
               << nonzero_fill_reused << ','
               << first_touch << ','
-              << allocation_plus_fill << '\\n';
+              << allocation_plus_fill << '\n';
 }
 
 } // namespace
@@ -98,7 +98,7 @@ int main() {
     constexpr std::size_t count = 4u * 1024u * 1024u;
     std::cout << "dtype,elements,raw_alloc_us,zero_fill_reused_us,"
                  "nonzero_fill_reused_us,first_touch_fill_us,"
-                 "allocation_plus_fill_us\\n";
+                 "allocation_plus_fill_us\n";
     run<float>("float32", count);
     run<double>("float64", count);
     return 0;
