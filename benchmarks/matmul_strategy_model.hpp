@@ -26,6 +26,7 @@ enum class TransposedRhsStrategy : std::uint8_t {
     direct = 0,
     rows2 = 2,
     rows4 = 4,
+    rows6 = 6,
     rows8 = 8
 };
 
@@ -91,6 +92,10 @@ inline constexpr StrategyEstimate select_transposed_rhs_strategy(
     const auto r4 = estimate_transposed_rhs(m, n, k, element_bytes, 4);
     if (r4 < best.estimated_cost_units)
         best = {TransposedRhsStrategy::rows4, r4};
+
+    const auto r6 = estimate_transposed_rhs(m, n, k, element_bytes, 6);
+    if (r6 < best.estimated_cost_units)
+        best = {TransposedRhsStrategy::rows6, r6};
 
     const auto r8 = estimate_transposed_rhs(m, n, k, element_bytes, 8);
     if (r8 < best.estimated_cost_units)
