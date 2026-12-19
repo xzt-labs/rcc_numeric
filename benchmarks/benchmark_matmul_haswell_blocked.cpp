@@ -32,7 +32,6 @@ inline float horizontal_sum(__m256 v) {
 inline double horizontal_sum(__m256d v) {
     __m128d s = _mm_add_pd(_mm256_castpd256_pd128(v), _mm256_extractf128_pd(v,1));
     s = _mm_hadd_pd(s,s);
-    s = _mm_hadd_pd(s,s);
     return _mm_cvtsd_f64(s);
 }
 
