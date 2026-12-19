@@ -101,7 +101,7 @@ rcc::Tensor<T> row_blocked_transposed(
 }
 
 
-// Variant A: named scalar accumulators, preserving ascending p order.
+// Unified rows8 candidate: named scalar accumulators in full tiles, with a scalar tail.
 template <typename T>
 rcc::Tensor<T> row_blocked_register_transposed(
     const rcc::Tensor<T>& left, const rcc::Tensor<T>& right
@@ -166,7 +166,7 @@ rcc::Tensor<T> row_blocked_register_transposed(
         }
     }
 
-    // Rows not covered by a full eight-row tile use the direct scalar path.
+    // Keep the full-tile loop branch-free; handle remaining rows in a scalar tail.
     for (std::size_t i = i0; i < m; ++i) {
         for (std::size_t j = 0; j < n; ++j) {
             T accumulator{};
@@ -179,35 +179,6 @@ rcc::Tensor<T> row_blocked_register_transposed(
             }
             c[i * n + j] = accumulator;
         }
-    }
-    return output;
-}
-
-// Variant B: fixed full tiles plus a separate scalar tail.
-template <typename T>
-rcc::Tensor<T> row_blocked_split_tail_transposed(const rcc::Tensor<T>& left, const rcc::Tensor<T>& right) {
-    const std::size_t m=left.shape()[0], k=left.shape()[1], n=right.shape()[1];
-    auto output=rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m,n});
-    const T* a=left.data_ptr();
-    const auto& layout=rcc::detail::TensorAccess<T>::layout(right);
-    const T* b=rcc::detail::TensorAccess<T>::storage_data(right)+static_cast<std::size_t>(layout.offset());
-    T* c=output.data_ptr();
-    std::size_t i0=0;
-    for (; m-i0>=8; i0+=8) for (std::size_t j=0;j<n;++j) {
-        std::array<T,8> acc{};
-        for (std::size_t p=0;p<k;++p) {
-            const T v=b[j*k+p];
-            for (std::size_t r=0;r<8;++r)
-                acc[r]=rcc::checked_add_value(acc[r],
-                    rcc::checked_multiply_value(a[(i0+r)*k+p],v));
-        }
-        for (std::size_t r=0;r<8;++r) c[(i0+r)*n+j]=acc[r];
-    }
-    for (std::size_t i=i0;i<m;++i) for (std::size_t j=0;j<n;++j) {
-        T acc{}; const T* lhs=a+i*k; const T* rhs=b+j*k;
-        for (std::size_t p=0;p<k;++p)
-            acc=rcc::checked_add_value(acc,rcc::checked_multiply_value(lhs[p],rhs[p]));
-        c[i*n+j]=acc;
     }
     return output;
 }
@@ -293,7 +264,6 @@ void validate_edge_case(std::size_t m, std::size_t k, std::size_t n,
     check("rows6", row_blocked_transposed<T, 6>(left, right));
     check("rows8", row_blocked_transposed<T, 8>(left, right));
     check("rows8_register", row_blocked_register_transposed(left, right));
-    check("rows8_split_tail", row_blocked_split_tail_transposed(left, right));
 }
 
 template <typename T>
@@ -341,7 +311,6 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     auto rows6 = [&] { return row_blocked_transposed<T, 6>(left, right); };
     auto rows8 = [&] { return row_blocked_transposed<T, 8>(left, right); };
     auto rows8_register = [&] { return row_blocked_register_transposed(left, right); };
-    auto rows8_split = [&] { return row_blocked_split_tail_transposed(left, right); };
     auto selected = [&]() {
         // Recompute exactly once per operation. This puts selector overhead
         // inside the end-to-end measurement but never inside the kernel loops.
@@ -367,12 +336,11 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         (void)rows6();
         (void)rows8();
         (void)rows8_register();
-        (void)rows8_split();
         (void)selected();
     }
 
     std::vector<double> production_times, direct_times;
-    std::vector<double> r2_times, r4_times, r6_times, r8_times, register_times, split_times, selected_times;
+    std::vector<double> r2_times, r4_times, r6_times, r8_times, register_times, selected_times;
     for (int round = 0; round < rounds; ++round) {
         for (int rep = 0; rep < repetitions; ++rep) {
             switch ((round + rep) % 9) {
@@ -382,8 +350,7 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
             case 3: r4_times.push_back(time_once(rows4)); r6_times.push_back(time_once(rows6)); break;
             case 4: r6_times.push_back(time_once(rows6)); r8_times.push_back(time_once(rows8)); break;
             case 5: r8_times.push_back(time_once(rows8)); register_times.push_back(time_once(rows8_register)); break;
-            case 6: register_times.push_back(time_once(rows8_register)); split_times.push_back(time_once(rows8_split)); break;
-            case 7: split_times.push_back(time_once(rows8_split)); selected_times.push_back(time_once(selected)); break;
+            case 6: register_times.push_back(time_once(rows8_register)); selected_times.push_back(time_once(selected)); break;
             default: selected_times.push_back(time_once(selected)); production_times.push_back(time_once([&] { return rcc::matmul(left, right); })); break;
             }
         }
@@ -394,7 +361,6 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     const auto result6 = rows6();
     const auto result8 = rows8();
     const auto register_result = rows8_register();
-    const auto split_result = rows8_split();
     const auto selected_result = selected();
     const double direct_error = max_error(reference, direct());
     const double error2 = max_error(reference, result2);
@@ -402,10 +368,9 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     const double error6 = max_error(reference, result6);
     const double error8 = max_error(reference, result8);
     const double register_error = max_error(reference, register_result);
-    const double split_error = max_error(reference, split_result);
     const double selected_error = max_error(reference, selected_result);
     if (direct_error != 0.0 || error2 != 0.0 || error4 != 0.0 || error6 != 0.0 ||
-        error8 != 0.0 || register_error != 0.0 || split_error != 0.0 || selected_error != 0.0)
+        error8 != 0.0 || register_error != 0.0 || selected_error != 0.0)
         throw std::runtime_error("strategy candidate changed a matmul result");
 
     const double production_us = median(production_times);
@@ -415,7 +380,6 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     const double r6_us = median(r6_times);
     const double r8_us = median(r8_times);
     const double register_us = median(register_times);
-    const double split_us = median(split_times);
     const double selected_us = median(selected_times);
     const char* strategy =
         reported_selection.strategy == rcc_bench::TransposedRhsStrategy::rows2 ? "rows2" :
@@ -435,7 +399,6 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         << ",\"rows6_us\":" << r6_us
         << ",\"rows8_us\":" << r8_us
         << ",\"rows8_register_us\":" << register_us
-        << ",\"rows8_split_tail_us\":" << split_us
         << ",\"selected_us\":" << selected_us
         << ",\"selected_over_production\":" << selected_us / production_us
         << ",\"direct_error\":" << direct_error
@@ -444,7 +407,6 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
         << ",\"error_rows6\":" << error6
         << ",\"error_rows8\":" << error8
         << ",\"error_rows8_register\":" << register_error
-        << ",\"error_rows8_split_tail\":" << split_error
         << ",\"selected_error\":" << selected_error << "}\n";
 }
 
