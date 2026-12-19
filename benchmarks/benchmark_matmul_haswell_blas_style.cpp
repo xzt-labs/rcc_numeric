@@ -134,7 +134,7 @@ rcc::Tensor<T> blas_style_kernel(
 
     // One deliberately fixed blocking configuration for the 256 KiB L2.
     // Packed A + packed B + the active C tile fit comfortably in L2.
-    constexpr std::size_t MC = 64;
+    constexpr std::size_t MC = 60;
     constexpr std::size_t NC = 64;
     constexpr std::size_t KC = 128;
 
