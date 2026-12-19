@@ -1,0 +1,248 @@
+#include "rcc/linalg.hpp"
+#include "matmul_strategy_model.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <iomanip>
+#include <iostream>
+#include <string>
+#include <type_traits>
+#include <vector>
+
+namespace {
+using Clock = std::chrono::steady_clock;
+volatile std::uint64_t selector_sink = 0;
+
+template <typename T>
+rcc::Tensor<T> make_matrix(std::size_t rows, std::size_t cols,
+                           std::size_t seed) {
+    std::vector<T> values(rows * cols);
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const auto value =
+            static_cast<int>((i * 37 + seed * 19) % 101) - 50;
+        values[i] = static_cast<T>(value) / static_cast<T>(101);
+    }
+    return rcc::Tensor<T>({rows, cols}, std::move(values));
+}
+
+// Direct transposed-RHS reference, using the same output allocation policy
+// and ascending-p accumulation order as production.
+template <typename T>
+rcc::Tensor<T> direct_transposed(
+    const rcc::Tensor<T>& left, const rcc::Tensor<T>& right
+) {
+    const std::size_t m = left.shape()[0];
+    const std::size_t k = left.shape()[1];
+    const std::size_t n = right.shape()[1];
+    auto output = rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m, n});
+    const T* a = left.data_ptr();
+    const T* b = right.data_ptr();
+    T* c = output.data_ptr();
+    for (std::size_t i = 0; i < m; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            T accumulator = T{0};
+            for (std::size_t p = 0; p < k; ++p) {
+                accumulator = rcc::checked_add_value(
+                    accumulator,
+                    rcc::checked_multiply_value(a[i * k + p], b[j * k + p])
+                );
+            }
+            c[i * n + j] = accumulator;
+        }
+    }
+    return output;
+}
+
+// Row-blocked transposed-RHS candidate. Each RHS value is loaded once and
+// reused across Rows output rows. Every output still accumulates p in
+// ascending order. Only a fixed-size stack accumulator array is used.
+template <typename T, std::size_t Rows>
+rcc::Tensor<T> row_blocked_transposed(
+    const rcc::Tensor<T>& left, const rcc::Tensor<T>& right
+) {
+    const std::size_t m = left.shape()[0];
+    const std::size_t k = left.shape()[1];
+    const std::size_t n = right.shape()[1];
+    auto output = rcc::detail::TensorAccess<T>::make_uninitialized_contiguous({m, n});
+    const T* a = left.data_ptr();
+    const T* b = right.data_ptr();
+    T* c = output.data_ptr();
+
+    for (std::size_t i0 = 0; i0 < m; i0 += Rows) {
+        const std::size_t active = std::min(Rows, m - i0);
+        for (std::size_t j = 0; j < n; ++j) {
+            std::array<T, Rows> accumulators{};
+            for (std::size_t p = 0; p < k; ++p) {
+                const T rhs_value = b[j * k + p];
+                for (std::size_t r = 0; r < active; ++r) {
+                    const T lhs_value = a[(i0 + r) * k + p];
+                    accumulators[r] = rcc::checked_add_value(
+                        accumulators[r],
+                        rcc::checked_multiply_value(lhs_value, rhs_value)
+                    );
+                }
+            }
+            for (std::size_t r = 0; r < active; ++r)
+                c[(i0 + r) * n + j] = accumulators[r];
+        }
+    }
+    return output;
+}
+
+template <typename T>
+double max_error(const rcc::Tensor<T>& lhs, const rcc::Tensor<T>& rhs) {
+    double result = 0.0;
+    for (std::size_t i = 0; i < lhs.size(); ++i)
+        result = std::max(result, std::abs(
+            static_cast<double>(lhs.data_ptr()[i]) -
+            static_cast<double>(rhs.data_ptr()[i])));
+    return result;
+}
+
+template <typename Function>
+double time_once(Function&& function) {
+    const auto start = Clock::now();
+    auto output = function();
+    const auto stop = Clock::now();
+    // Consume one value outside the measured interval.
+    if (output.size() != 0)
+        selector_sink += static_cast<std::uint64_t>(
+            std::abs(static_cast<double>(output.data_ptr()[0])) * 1000000.0);
+    return std::chrono::duration<double, std::micro>(stop - start).count();
+}
+
+double median(std::vector<double> values) {
+    std::sort(values.begin(), values.end());
+    const auto middle = values.size() / 2;
+    return values.size() % 2 ? values[middle]
+        : (values[middle - 1] + values[middle]) / 2.0;
+}
+
+template <typename T>
+void run_case(std::size_t m, std::size_t k, std::size_t n) {
+    const auto left = make_matrix<T>(m, k, 1);
+    const auto rhs_storage = make_matrix<T>(n, k, 2);
+    const auto right = rhs_storage.transpose();
+    const auto reference = rcc::matmul(left, right);
+
+    const auto selection = rcc_bench::select_transposed_rhs_strategy(
+        m, n, k, sizeof(T));
+    auto direct = [&] { return direct_transposed(left, right); };
+    auto rows2 = [&] { return row_blocked_transposed<T, 2>(left, right); };
+    auto rows4 = [&] { return row_blocked_transposed<T, 4>(left, right); };
+    auto rows8 = [&] { return row_blocked_transposed<T, 8>(left, right); };
+    auto selected = [&]() {
+        switch (selection.strategy) {
+        case rcc_bench::TransposedRhsStrategy::rows2: return rows2();
+        case rcc_bench::TransposedRhsStrategy::rows4: return rows4();
+        case rcc_bench::TransposedRhsStrategy::rows8: return rows8();
+        default: return direct();
+        }
+    };
+
+    constexpr int warmups = 2;
+    constexpr int rounds = 7;
+    constexpr int repetitions = 5;
+    for (int i = 0; i < warmups; ++i) {
+        (void)rcc::matmul(left, right);
+        (void)direct();
+        (void)rows2();
+        (void)rows4();
+        (void)rows8();
+        (void)selected();
+    }
+
+    std::vector<double> production_times, direct_times;
+    std::vector<double> r2_times, r4_times, r8_times, selected_times;
+    auto collect = [&](auto&& fn, std::vector<double>& values) {
+        for (int round = 0; round < rounds; ++round)
+            for (int rep = 0; rep < repetitions; ++rep)
+                values.push_back(time_once(fn));
+    };
+    collect([&] { return rcc::matmul(left, right); }, production_times);
+    collect(direct, direct_times);
+    collect(rows2, r2_times);
+    collect(rows4, r4_times);
+    collect(rows8, r8_times);
+    collect(selected, selected_times);
+
+    const auto result2 = rows2();
+    const auto result4 = rows4();
+    const auto result8 = rows8();
+    const auto selected_result = selected();
+    const double error2 = max_error(reference, result2);
+    const double error4 = max_error(reference, result4);
+    const double error8 = max_error(reference, result8);
+    const double selected_error = max_error(reference, selected_result);
+
+    const double production_us = median(production_times);
+    const double direct_us = median(direct_times);
+    const double r2_us = median(r2_times);
+    const double r4_us = median(r4_times);
+    const double r8_us = median(r8_times);
+    const double selected_us = median(selected_times);
+    const char* strategy =
+        selection.strategy == rcc_bench::TransposedRhsStrategy::rows2 ? "rows2" :
+        selection.strategy == rcc_bench::TransposedRhsStrategy::rows4 ? "rows4" :
+        selection.strategy == rcc_bench::TransposedRhsStrategy::rows8 ? "rows8" :
+        "direct";
+
+    std::cout << std::setprecision(9)
+        << "{\"dtype\":\"" << (sizeof(T) == 4 ? "float32" : "float64")
+        << "\",\"m\":" << m << ",\"k\":" << k << ",\"n\":" << n
+        << ",\"model_strategy\":\"" << strategy << "\""
+        << ",\"production_us\":" << production_us
+        << ",\"direct_us\":" << direct_us
+        << ",\"rows2_us\":" << r2_us
+        << ",\"rows4_us\":" << r4_us
+        << ",\"rows8_us\":" << r8_us
+        << ",\"selected_us\":" << selected_us
+        << ",\"selected_over_production\":" << selected_us / production_us
+        << ",\"error_rows2\":" << error2
+        << ",\"error_rows4\":" << error4
+        << ",\"error_rows8\":" << error8
+        << ",\"selected_error\":" << selected_error << "}\n";
+}
+
+void measure_selector_cost() {
+    constexpr std::size_t iterations = 4000000;
+    const auto start = Clock::now();
+    for (std::size_t i = 0; i < iterations; ++i) {
+        const std::size_t m = 48 + (i & 127);
+        const std::size_t n = 40 + (i & 63);
+        const std::size_t k = 64 + (i & 31);
+        const auto result =
+            rcc_bench::select_transposed_rhs_strategy(m, n, k, sizeof(double));
+        selector_sink += static_cast<std::uint64_t>(result.estimated_load_units & 1U);
+    }
+    const auto stop = Clock::now();
+    const double ns_per_call =
+        std::chrono::duration<double, std::nano>(stop - start).count() /
+        static_cast<double>(iterations);
+    std::cout << std::setprecision(6)
+              << "{\"selector_iterations\":" << iterations
+              << ",\"selector_ns_per_call\":" << ns_per_call
+              << ",\"selector_allocations\":0,\"selector_heap_bytes\":0}\n";
+}
+
+} // namespace
+
+int main() {
+    static_assert(noexcept(rcc_bench::select_transposed_rhs_strategy(
+        1, 1, 1, sizeof(float))));
+    std::cout << "RCC simulated matmul strategy selector; timing includes output allocation; "
+                 "no packing or auxiliary buffers\n";
+    measure_selector_cost();
+    for (const auto& shape : {std::array<std::size_t, 3>{48, 64, 40},
+                              std::array<std::size_t, 3>{96, 96, 80},
+                              std::array<std::size_t, 3>{160, 160, 128},
+                              std::array<std::size_t, 3>{256, 256, 192}}) {
+        run_case<float>(shape[0], shape[1], shape[2]);
+        run_case<double>(shape[0], shape[1], shape[2]);
+    }
+    std::cout << "sink=" << selector_sink << '\n';
+}
