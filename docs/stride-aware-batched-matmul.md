@@ -26,3 +26,12 @@ result without dereferencing input storage.
 This is a structural optimization only. Release, ASan/UBSan, transposed-view,
 broadcast-batch, integer-overflow, and target-hardware benchmarks are required
 before making a speedup claim.
+## Output initialization
+
+When the reduction dimension `K` is nonzero, each output element is fully
+written by the selected kernel. The result therefore uses internal
+uninitialized storage and avoids a separate zero-fill pass. The first product
+is still combined with positive zero, preserving the previous IEEE signed-zero
+behavior; subsequent products use checked accumulation. When `K == 0`, the
+result remains explicitly zero-initialized, as required by the empty-sum
+identity. Empty output shapes return without reading either input.
