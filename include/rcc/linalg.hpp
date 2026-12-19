@@ -559,7 +559,7 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
     auto output_shape = batch_shape;
     if (!left_vector) output_shape.push_back(m);
     if (!right_vector) output_shape.push_back(n);
-    Tensor<Out> result = detail::TensorAccess<Out>::make_uninitialized_contiguous(output_shape);
+    Tensor<Out> result(output_shape);
 
     // Fast row-major path for the common 2D case. A Fortran-contiguous
     // RHS (for example, a transpose view) is materialized once into row-major
