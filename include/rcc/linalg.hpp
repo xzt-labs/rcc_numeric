@@ -630,27 +630,36 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
     const B* right_storage = detail::TensorAccess<B>::storage_data(right);
     Out* output_storage = result.data_ptr();
 
-    const std::ptrdiff_t left_row_stride = left_vector
+    const std::size_t left_row_stride = left_vector
         ? 0
-        : left_layout.strides()[left_rank - 2] /
-            static_cast<std::ptrdiff_t>(sizeof(A));
-    const std::ptrdiff_t left_column_stride =
+        : static_cast<std::size_t>(
+            left_layout.strides()[left_rank - 2] /
+            static_cast<std::ptrdiff_t>(sizeof(A))
+        );
+    const std::size_t left_column_stride = static_cast<std::size_t>(
         left_layout.strides()[left_rank - 1] /
-            static_cast<std::ptrdiff_t>(sizeof(A));
-    const std::ptrdiff_t right_row_stride = right_vector
-        ? right_layout.strides()[0] /
+        static_cast<std::ptrdiff_t>(sizeof(A))
+    );
+    const std::size_t right_row_stride = right_vector
+        ? static_cast<std::size_t>(
+            right_layout.strides()[0] /
             static_cast<std::ptrdiff_t>(sizeof(B))
-        : right_layout.strides()[right_rank - 2] /
-            static_cast<std::ptrdiff_t>(sizeof(B));
-    const std::ptrdiff_t right_column_stride = right_vector
+        )
+        : static_cast<std::size_t>(
+            right_layout.strides()[right_rank - 2] /
+            static_cast<std::ptrdiff_t>(sizeof(B))
+        );
+    const std::size_t right_column_stride = right_vector
         ? 0
-        : right_layout.strides()[right_rank - 1] /
-            static_cast<std::ptrdiff_t>(sizeof(B));
+        : static_cast<std::size_t>(
+            right_layout.strides()[right_rank - 1] /
+            static_cast<std::ptrdiff_t>(sizeof(B))
+        );
 
     batch_plan.for_each([&](std::size_t batch,
                             const detail::IterationPlan<2>::OperandOffsets& offsets) {
-        const A* left_batch = left_storage + offsets[0];
-        const B* right_batch = right_storage + offsets[1];
+        const A* left_batch = left_storage + static_cast<std::size_t>(offsets[0]);
+        const B* right_batch = right_storage + static_cast<std::size_t>(offsets[1]);
         Out* output_batch = output_storage + batch * (m * n);
 
         if (right_column_stride == 1) {
@@ -658,16 +667,14 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
             // contiguous output row and let the compiler vectorize j.
             for (std::size_t i = 0; i < m; ++i) {
                 const auto left_row_offset = left_vector
-                    ? std::ptrdiff_t{0}
-                    : static_cast<std::ptrdiff_t>(i) * left_row_stride;
+                    ? std::size_t{0}
+                    : i * left_row_stride;
                 Out* output_row = output_batch + i * n;
                 for (std::size_t p = 0; p < k; ++p) {
                     const Out left_value = static_cast<Out>(
-                        left_batch[left_row_offset +
-                            static_cast<std::ptrdiff_t>(p) * left_column_stride]
+                        left_batch[left_row_offset + p * left_column_stride]
                     );
-                    const B* right_row = right_batch +
-                        static_cast<std::ptrdiff_t>(p) * right_row_stride;
+                    const B* right_row = right_batch + p * right_row_stride;
                     for (std::size_t j = 0; j < n; ++j) {
                         const Out product = checked_multiply_value(
                             left_value, static_cast<Out>(right_row[j])
@@ -685,20 +692,19 @@ auto matmul(const Tensor<A>& left, const Tensor<B>& right)
         // accumulator local and store it once after the ascending-p reduction.
         for (std::size_t i = 0; i < m; ++i) {
             const auto left_row_offset = left_vector
-                ? std::ptrdiff_t{0}
-                : static_cast<std::ptrdiff_t>(i) * left_row_stride;
+                ? std::size_t{0}
+                : i * left_row_stride;
             for (std::size_t j = 0; j < n; ++j) {
                 Out accumulator = Out{0};
                 const auto right_column_offset =
-                    static_cast<std::ptrdiff_t>(j) * right_column_stride;
+                    j * right_column_stride;
                 for (std::size_t p = 0; p < k; ++p) {
                     const Out left_value = static_cast<Out>(
-                        left_batch[left_row_offset +
-                            static_cast<std::ptrdiff_t>(p) * left_column_stride]
+                        left_batch[left_row_offset + p * left_column_stride]
                     );
                     const Out right_value = static_cast<Out>(
                         right_batch[
-                            static_cast<std::ptrdiff_t>(p) * right_row_stride +
+                            p * right_row_stride +
                             right_column_offset
                         ]
                     );
