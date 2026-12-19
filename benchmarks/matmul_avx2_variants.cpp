@@ -154,7 +154,7 @@ bool run_case(std::size_t m, std::size_t k, std::size_t n, const char* type) {
 }
 
 template <typename T>
-void run_typed_case(std::size_t m, std::size_t k, std::size_t n, const char* type,
+bool run_typed_case(std::size_t m, std::size_t k, std::size_t n, const char* type,
                     const std::vector<T>& a, const std::vector<T>& b,
                     std::array<std::vector<T>, 4>& outputs,
                     const std::array<Kernel<T>, 4>& kernels) {
