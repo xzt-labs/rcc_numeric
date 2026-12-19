@@ -180,6 +180,7 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
             case 1:
                 direct_times.push_back(time_once(direct));
                 r2_times.push_back(time_once(rows2));
+                r4_times.push_back(time_once(rows4));
                 break;
             case 2:
                 r2_times.push_back(time_once(rows2));
