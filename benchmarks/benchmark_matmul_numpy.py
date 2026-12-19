@@ -79,7 +79,7 @@ def main():
     with threadpool_limits(limits=1):
         pools = threadpool_info()
         active = [p.get("num_threads") for p in pools if p.get("user_api") == "blas"]
-        if any(n != 1 for n in active):
+        if not active or any(n != 1 for n in active):
             raise SystemExit(f"Could not enforce one BLAS thread: {pools}")
 
         print(json.dumps({"environment": {
@@ -93,7 +93,8 @@ def main():
             for m, k, n in SHAPES:
                 a, b = matrices(dtype, m, k, n)
                 # Warm both implementations before collecting samples.
-                _ = a @ b
+                warmup_result = a @ b
+                del warmup_result
                 with tempfile.NamedTemporaryFile(prefix="rcc-numpy-", suffix=".bin",
                                                   dir=output_dir, delete=False) as tmp:
                     output_path = tmp.name
@@ -107,6 +108,7 @@ def main():
                             start = time.perf_counter_ns()
                             result = a @ b
                             numpy_times.append((time.perf_counter_ns() - start) / 1000.0)
+                            del result
                         else:
                             start = time.perf_counter_ns()
                             result = a @ b
