@@ -10,6 +10,7 @@
 #include <iomanip>
 #include <iostream>
 #include <string>
+#include <stdexcept>
 #include <type_traits>
 #include <vector>
 
@@ -163,12 +164,36 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
             for (int rep = 0; rep < repetitions; ++rep)
                 values.push_back(time_once(fn));
     };
-    collect([&] { return rcc::matmul(left, right); }, production_times);
-    collect(direct, direct_times);
-    collect(rows2, r2_times);
-    collect(rows4, r4_times);
-    collect(rows8, r8_times);
-    collect(selected, selected_times);
+    for (int round = 0; round < rounds; ++round) {
+        for (int rep = 0; rep < repetitions; ++rep) {
+            switch ((round + rep) % 6) {
+            case 0:
+                production_times.push_back(time_once([&] { return rcc::matmul(left, right); }));
+                direct_times.push_back(time_once(direct));
+                break;
+            case 1:
+                direct_times.push_back(time_once(direct));
+                r2_times.push_back(time_once(rows2));
+                break;
+            case 2:
+                r2_times.push_back(time_once(rows2));
+                r4_times.push_back(time_once(rows4));
+                break;
+            case 3:
+                r4_times.push_back(time_once(rows4));
+                r8_times.push_back(time_once(rows8));
+                break;
+            case 4:
+                r8_times.push_back(time_once(rows8));
+                selected_times.push_back(time_once(selected));
+                break;
+            default:
+                selected_times.push_back(time_once(selected));
+                production_times.push_back(time_once([&] { return rcc::matmul(left, right); }));
+                break;
+            }
+        }
+    }
 
     const auto result2 = rows2();
     const auto result4 = rows4();
@@ -178,6 +203,9 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
     const double error4 = max_error(reference, result4);
     const double error8 = max_error(reference, result8);
     const double selected_error = max_error(reference, selected_result);
+    if (error2 != 0.0 || error4 != 0.0 || error8 != 0.0 ||
+        selected_error != 0.0)
+        throw std::runtime_error("strategy candidate changed a matmul result");
 
     const double production_us = median(production_times);
     const double direct_us = median(direct_times);
@@ -210,6 +238,7 @@ void run_case(std::size_t m, std::size_t k, std::size_t n) {
 
 void measure_selector_cost() {
     constexpr std::size_t iterations = 4000000;
+    std::uint64_t local_sink = 0;
     const auto start = Clock::now();
     for (std::size_t i = 0; i < iterations; ++i) {
         const std::size_t m = 48 + (i & 127);
@@ -217,9 +246,10 @@ void measure_selector_cost() {
         const std::size_t k = 64 + (i & 31);
         const auto result =
             rcc_bench::select_transposed_rhs_strategy(m, n, k, sizeof(double));
-        selector_sink += static_cast<std::uint64_t>(result.estimated_load_units & 1U);
+        local_sink += static_cast<std::uint64_t>(result.estimated_load_units & 1U);
     }
     const auto stop = Clock::now();
+    selector_sink = local_sink;
     const double ns_per_call =
         std::chrono::duration<double, std::nano>(stop - start).count() /
         static_cast<double>(iterations);
