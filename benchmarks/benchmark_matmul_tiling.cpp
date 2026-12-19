@@ -7,7 +7,8 @@
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
-#include <string>\n#include <utility>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -136,15 +137,15 @@ void run(std::size_t m, std::size_t k, std::size_t n,
     const double production_median = median(production_samples);
     const double tiled_median = median(tiled_samples);
     std::cout << std::setprecision(10)
-              << "{\\"dtype\\":\\"" << (sizeof(T) == 4 ? "float32" : "float64")
-              << "\\",\\"m\\":" << m << ",\\"k\\":" << k
-              << ",\\"n\\":" << n << ",\\"tile\\":" << tile
-              << ",\\"production_median_us\\":" << production_median
-              << ",\\"tiled_median_us\\":" << tiled_median
-              << ",\\"speedup\\":" << production_median / tiled_median
-              << ",\\"production_checksum\\":" << production_checksum
-              << ",\\"tiled_checksum\\":" << tiled_checksum
-              << ",\\"max_abs_error\\":" << max_abs_error << "}\n";
+              << "{\"dtype\":\"" << (sizeof(T) == 4 ? "float32" : "float64")
+              << "\",\"m\":" << m << ",\"k\":" << k
+              << ",\"n\":" << n << ",\"tile\":" << tile
+              << ",\"production_median_us\":" << production_median
+              << ",\"tiled_median_us\":" << tiled_median
+              << ",\"speedup\":" << production_median / tiled_median
+              << ",\"production_checksum\":" << production_checksum
+              << ",\"tiled_checksum\":" << tiled_checksum
+              << ",\"max_abs_error\":" << max_abs_error << "}\n";
 }
 } // namespace
 
@@ -161,10 +162,11 @@ int main(int argc, char** argv) {
         const int warmups = std::stoi(argv[5]);
         const int rounds = std::stoi(argv[6]);
         if (m == 0 || k == 0 || n == 0 || tile == 0 ||
-            warmups < 1 || rounds_repetitions < 3)
-            throw std::invalid_argument("all dimensions/tile must be positive; warmups >= 1; rounds >= 3");
-        run<float>(m, k, n, tile, warmups, rounds_repetitions, 3);
-        run<double>(m, k, n, tile, warmups, rounds_repetitions, 3);
+            warmups < 1 || rounds < 3)
+            throw std::invalid_argument(
+                "all dimensions/tile must be positive; warmups >= 1; rounds >= 3");
+        run<float>(m, k, n, tile, warmups, rounds, 3);
+        run<double>(m, k, n, tile, warmups, rounds, 3);
     } catch (const std::exception& error) {
         std::cerr << "benchmark error: " << error.what() << '\n';
         return 1;
