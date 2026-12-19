@@ -202,14 +202,8 @@ void strided_binary_kernel(
             }
 
             coordinates[axis] = 0;
-            if (operands[0].strides[axis] != 0) {
-                a_base -= operands[0].strides[axis] *
-                    static_cast<std::ptrdiff_t>(shape[axis] - 1);
-            }
-            if (operands[1].strides[axis] != 0) {
-                b_base -= operands[1].strides[axis] *
-                    static_cast<std::ptrdiff_t>(shape[axis] - 1);
-            }
+            a_base -= operands[0].rewinds[axis];
+            b_base -= operands[1].rewinds[axis];
         }
     }
 }
