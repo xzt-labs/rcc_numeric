@@ -1,7 +1,6 @@
 #include <immintrin.h>
 
 #include <cstddef>
-#include <cstdint>
 
 #if defined(__GNUC__) || defined(__clang__)
 #define RCC_NOINLINE __attribute__((noinline, used))
@@ -12,9 +11,8 @@
 // Isolated copy of the measured MR/NR inner kernel. Scalar edge handling is
 // intentionally excluded: this probe targets register allocation in the hot tile.
 template <std::size_t MR>
-RCC_NOINLINE void probe_f32(const float* a, const float* b, float* c,
+inline void probe_f32(const float* a, const float* b, float* c,
                             std::size_t k, std::size_t n) {
-    constexpr std::size_t NR = 8;
     __m256 acc[MR];
     for (std::size_t r = 0; r < MR; ++r) acc[r] = _mm256_setzero_ps();
     for (std::size_t p = 0; p < k; ++p) {
@@ -29,9 +27,8 @@ RCC_NOINLINE void probe_f32(const float* a, const float* b, float* c,
 }
 
 template <std::size_t MR>
-RCC_NOINLINE void probe_f64(const double* a, const double* b, double* c,
+inline void probe_f64(const double* a, const double* b, double* c,
                             std::size_t k, std::size_t n) {
-    constexpr std::size_t NR = 4;
     __m256d acc[MR];
     for (std::size_t r = 0; r < MR; ++r) acc[r] = _mm256_setzero_pd();
     for (std::size_t p = 0; p < k; ++p) {
